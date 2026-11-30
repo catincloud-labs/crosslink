@@ -234,7 +234,7 @@ heading of its own, after the block.
     deploy-label guard, which is why it listens for `labeled`. Its rendered
     job name is the required-check context, so neither its job id may change
     nor a `name:` be added; the file says why.
-  - The release path is two more workflows, in the next bullet, so
+  - The release path is two more workflows, in the release bullet below, so
     `.github/workflows/` holds four files. None of the four calls an action
     from another repository of this organisation, and none reads a secret but
     the run's own token.
@@ -276,9 +276,10 @@ heading of its own, after the block.
     by one in the job because the rest of that directory is this repository's
     own class C code: ceiling 15, 60 statements, the type checker's default. A
     copy that misses a class B ceiling is fixed at its source.
-  - The check is the **one reader of suppressions**: a deviation is a `noqa`
-    or a `type: ignore[code]` that names the rule with its reason on the same
-    line, and one that is unused or gives no reason is red.
+  - `scripts/check_power_of_ten.py` is the **one reader of suppressions**: a
+    deviation is a `noqa` or a `type: ignore[code]` that names the rule with
+    its reason on the same line, and one that is unused or gives no reason is
+    red.
   - **Four of the five class A deviations the checker counts are the design;**
     the fifth is the blind `except` with which the calibration's outcome
     reader records what an arm raised. The four: `produce.resolve` imports the

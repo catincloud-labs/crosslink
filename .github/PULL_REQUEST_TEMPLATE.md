@@ -31,7 +31,7 @@ put the verbatim output in a fenced block below it.
 ## Issue references
 
 <!--
-The closing-verb rule is in AGENTS.md, *Change workflow*. A close you DO mean
+The closing-verb rule is in `AGENTS.md`, *Change workflow*. A close you DO mean
 goes in the `Autoclose:` trailer, so the effect is stated rather than inferred.
 -->
 
