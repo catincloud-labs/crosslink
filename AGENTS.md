@@ -30,8 +30,8 @@ moves stand behind that rule, each paid for in this organisation:
 ## Change workflow
 
 - **Branch per change** off `main`. Never commit to `main` directly.
-- **Conventional commits** (`feat:`, `fix:`, `chore:`, `docs:`, ...), scoped where
-  it helps. Detailed bodies; the subject alone is rarely enough.
+- **Conventional commits** (`feat:`, `fix:`, `chore:`, `docs:`, ...), scoped
+  where it helps. Detailed bodies; the subject alone is rarely enough.
 - **A title is a git artifact. PR and issue titles take the commit form:**
   `type(scope): summary` - lowercase after the colon, one clause, at most 100
   characters, no trailing period. A PR title becomes the squash commit's
@@ -208,44 +208,40 @@ heading of its own, after the block.
   `sed -n '/^jobs:/,$p' .github/workflows/checks.yml | grep -c '^  [a-z0-9-]*:$'`
   or read the file, never a number written here; the class carries digits
   because `tests-3-13` has them, and a class without digits misses that job)
-  and
-  `.github/workflows/pr-hygiene.yml` (the verification-section gate and the
-  deploy-label guard, which is why it listens for `labeled`; its
-  rendered job name is the required-check context, so neither its job id may
-  change nor a `name:` be added - the file says why). The release path is
-  two more workflows, in the next bullet, so `.github/workflows/` holds four
-  files. None of the four calls an action from another repository of this
-  organisation, and none reads a secret but the run's own token.
+  and `.github/workflows/pr-hygiene.yml` (the verification-section gate and the
+  deploy-label guard, which is why it listens for `labeled`; its rendered job
+  name is the required-check context, so neither its job id may change nor a
+  `name:` be added - the file says why). The release path is two more
+  workflows, in the next bullet, so `.github/workflows/` holds four files. None
+  of the four calls an action from another repository of this organisation, and
+  none reads a secret but the run's own token.
 - **The release path is `.github/workflows/publish.yml`, and nothing uploads
   from a private repository.** That file's name and its upload jobs'
   environments, `pypi` and `testpypi`, are what the trusted publishers on PyPI
   and TestPyPI are registered against: rename the file or an environment and
   the index refuses the upload. `.github/workflows/release.yml` holds the tag
   checks and is called by it. Read the jobs from the two files, never from a
-  list written here. `rehearse` and `publish` run only where the repository
-  is public. A session never cuts or pushes a `v*` tag, and never creates an
-  environment or a publisher: those are the owner's.
-  `.github/allowed_signers` names the key a release tag is signed by, and a
-  tag signed by a key it does not name does not verify.
-  The version is written twice, in `pyproject.toml` and as `__version__` in
-  `src/crosslink/__init__.py`, and they move together: the `build` job
-  refuses a wheel where they differ.
+  list written here. `rehearse` and `publish` run only where the repository is
+  public. A session never cuts or pushes a `v*` tag, and never creates an
+  environment or a publisher: those are the owner's. `.github/allowed_signers`
+  names the key a release tag is signed by, and a tag signed by a key it does
+  not name does not verify. The version is written twice, in `pyproject.toml`
+  and as `__version__` in `src/crosslink/__init__.py`, and they move together:
+  the `build` job refuses a wheel where they differ.
 - **Every `check_*.py` under `scripts/` is a vendored copy,** with its
   self-test and its requirements file where it has them. Never edit one here.
   Each is the file this organisation's other public repositories carry under
-  the same name (compare blob ids with `dagster-dex`'s `scripts/`), so a
-  local edit is drift, and a defect in one is fixed at its source and
-  vendored again.
+  the same name (compare blob ids with `dagster-dex`'s `scripts/`), so a local
+  edit is drift, and a defect in one is fixed at its source and vendored again.
   `scripts/adr_preconditions.py` is this tree's own: it reads `docs/adr/` and
   this tree's citations of those records, and nothing else.
 - **The suite imports `ration`,** from the release the public
-  `catincloud-labs/ration` uploads to PyPI. `pyproject.toml`'s `service`
-  extra pins the distribution `catincloud-ration`, which imports as `ration`,
-  to one exact version (`pyproject.toml` says why an index requirement),
-  `tests/test_serve.py` and `tests/test_produce.py` import it, and both
-  `tests` jobs install the extra from the package index, with no
-  credential. There is no skip: a suite that cannot import the codec the
-  comparer runs is red.
+  `catincloud-labs/ration` uploads to PyPI. `pyproject.toml`'s `service` extra
+  pins the distribution `catincloud-ration`, which imports as `ration`, to one
+  exact version (`pyproject.toml` says why an index requirement),
+  `tests/test_serve.py` and `tests/test_produce.py` import it, and both `tests`
+  jobs install the extra from the package index, with no credential. There is
+  no skip: a suite that cannot import the codec the comparer runs is red.
 - **`src` is held to a coding standard at its strictest class, class A, read
   by `scripts/check_power_of_ten.py`** in the `power of ten` job: cyclomatic
   ceiling 10, at most 40 statements a function, strict typing, no recursion,
@@ -267,19 +263,19 @@ heading of its own, after the block.
     `changed_layers`, which the model's `Fingerprint` declares and the
     protocol does not; and the contract's one fixture is decorated by
     pytest, which the type checker reads this tree without.
-  - **`power-of-ten.json` at the root declares what `src`'s own suite
-    reads.** Rule 3 lists `src`'s two reads of what another process sends:
-    the comparer's receive, bounded at a whole frame at `ration`'s maximum
-    and read by `tests/test_serve.py::TestTheReceiveIsBounded`, and the
-    producer's read of the comparer's answer, bounded at `MAX_ANSWER_BYTES`
-    and read by `tests/test_produce.py::TestTheAnswerIsBounded`. Each names a
-    violator that refuses too late. `deliver.py`'s `git` calls work on a
-    clone this process made, so they are not on the list. Rule 5 names
-    `tests/test_load_time_checks.py`, whose `PLANTS` table holds one wrong
-    fact per load-time check in `src`, and which walks `src` so a check
-    added with a message of its own and no plant reads red. A load-time check is an explicit `raise`
-    at a module's top level, never an `assert`. The day `src` adds a read
-    from another process, the declaration is false, and the same change
+  - **`power-of-ten.json` at the root declares what `src`'s own suite reads.**
+    Rule 3 lists `src`'s two reads of what another process sends: the
+    comparer's receive, bounded at a whole frame at `ration`'s maximum and read
+    by `tests/test_serve.py::TestTheReceiveIsBounded`, and the producer's read
+    of the comparer's answer, bounded at `MAX_ANSWER_BYTES` and read by
+    `tests/test_produce.py::TestTheAnswerIsBounded`. Each names a violator that
+    refuses too late. `deliver.py`'s `git` calls work on a clone this process
+    made, so they are not on the list. Rule 5 names
+    `tests/test_load_time_checks.py`, whose `PLANTS` table holds one wrong fact
+    per load-time check in `src`, and which walks `src` so a check added with a
+    message of its own and no plant reads red. A load-time check is an explicit
+    `raise` at a module's top level, never an `assert`. The day `src` adds a
+    read from another process, the declaration is false, and the same change
     lists the read and names its reader.
 - **Enable the hook per clone - it does not install itself - unless the
   clone already sets a hooks directory.** If `git config --get core.hooksPath`
