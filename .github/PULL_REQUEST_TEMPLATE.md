@@ -31,11 +31,8 @@ put the verbatim output in a fenced block below it.
 ## Issue references
 
 <!--
-A closing verb immediately followed by `#N` auto-closes that issue on merge,
-whether or not you meant it, and backticks do not protect it - only adjacency
-fires. "Part of #N" and "refs #N" are safe. When you DO mean to close
-something, list the exact set in the `Autoclose:` trailer so the effect is
-stated rather than inferred.
+The closing-verb rule is in `AGENTS.md`, *Change workflow*. A close you DO mean
+goes in the `Autoclose:` trailer, so the effect is stated rather than inferred.
 -->
 
 Part of #

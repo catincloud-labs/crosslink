@@ -30,8 +30,10 @@ moves stand behind that rule, each paid for in this organisation:
 ## Change workflow
 
 - **Branch per change** off `main`. Never commit to `main` directly.
-- **Conventional commits** (`feat:`, `fix:`, `chore:`, `docs:`, ...), scoped where
-  it helps. Detailed bodies; the subject alone is rarely enough.
+- **One issue, one PR.** Several small fixes surfacing in one session means
+  several branches, not one omnibus branch.
+- **Conventional commits** (`feat:`, `fix:`, `chore:`, `docs:`, ...), scoped
+  where it helps. Detailed bodies; the subject alone is rarely enough.
 - **A title is a git artifact. PR and issue titles take the commit form:**
   `type(scope): summary` - lowercase after the colon, one clause, at most 100
   characters, no trailing period. A PR title becomes the squash commit's
@@ -56,18 +58,17 @@ moves stand behind that rule, each paid for in this organisation:
     request is retitled rather than a pushed commit amended. Ruled by the owner
     from 2026-10-08 to 2026-10-10. In practice titles run about 70 characters,
     and measuring the length before creating one catches a title over the cap.
-- **One issue, one PR.** Several small fixes surfacing in one session means
-  several branches, not one omnibus branch.
-- Open the PR as a draft, with `gh pr create --draft`, and fill in the
+- **Open the PR as a draft,** with `gh pr create --draft`, and fill in the
   template.
 - **A pull request carries exactly one `deploy:` label.** It says what merging
   does to a running system, which is a fact about the change. Merging deploys
   nothing from this tree, so `deploy:none` is the usual value, and
   `deploy:by-hand` says the change owes a step somebody takes by hand after
-  the merge. None is unclassified and reads red; two is two claims about one
-  merge and reads red. Guarded by `scripts/check_deploy_label.py` in the
-  `pr-hygiene` job, which listens for `labeled` and `unlabeled`, so applying
-  the label is the remedy and the job re-runs by itself.
+  the merge. None is unclassified, and two is two claims about one merge;
+  either reads red.
+  - Guarded by `scripts/check_deploy_label.py` in the `pr-hygiene` job, which
+    listens for `labeled` and `unlabeled`, so applying the label is the remedy
+    and the job re-runs by itself.
 - **Never put a `close` / `fix` / `resolve` verb immediately before `#N`** in
   a commit message or PR body unless you mean it - including in a sentence
   warning against doing it, and including inside backticks. Only *adjacency*
@@ -195,92 +196,12 @@ heading of its own, after the block.
 
 ## Repo conventions
 
-- Line endings are LF everywhere, enforced by `.gitattributes`. Do not let
+- **Line endings are LF everywhere,** enforced by `.gitattributes`. Do not let
   CRLF in.
 - **No tool-specific configuration is tracked.** Governance lives in this
   file, which every tool reads. `.claude/` stays in `.gitignore` so
   machine-local state cannot arrive by accident; it is not a place to put
   anything shared.
-- **The checks are two workflows, and each guard they run is a script in this
-  tree.** The suite and the Markdown lint are the two that are not: `pytest`
-  and `markdownlint-cli2`, each named in the job that runs it. The two
-  workflows are `.github/workflows/checks.yml` (count its jobs with
-  `sed -n '/^jobs:/,$p' .github/workflows/checks.yml | grep -c '^  [a-z0-9-]*:$'`
-  or read the file, never a number written here; the class carries digits
-  because `tests-3-13` has them, and a class without digits misses that job)
-  and
-  `.github/workflows/pr-hygiene.yml` (the verification-section gate and the
-  deploy-label guard, which is why it listens for `labeled`; its
-  rendered job name is the required-check context, so neither its job id may
-  change nor a `name:` be added - the file says why). The release path is
-  two more workflows, in the next bullet, so `.github/workflows/` holds four
-  files. None of the four calls an action from another repository of this
-  organisation, and none reads a secret but the run's own token.
-- **The release path is `.github/workflows/publish.yml`, and nothing uploads
-  from a private repository.** That file's name and its upload jobs'
-  environments, `pypi` and `testpypi`, are what the trusted publishers on PyPI
-  and TestPyPI are registered against: rename the file or an environment and
-  the index refuses the upload. `.github/workflows/release.yml` holds the tag
-  checks and is called by it. Read the jobs from the two files, never from a
-  list written here. `rehearse` and `publish` run only where the repository
-  is public. A session never cuts or pushes a `v*` tag, and never creates an
-  environment or a publisher: those are the owner's.
-  `.github/allowed_signers` names the key a release tag is signed by, and a
-  tag signed by a key it does not name does not verify.
-  The version is written twice, in `pyproject.toml` and as `__version__` in
-  `src/crosslink/__init__.py`, and they move together: the `build` job
-  refuses a wheel where they differ.
-- **Every `check_*.py` under `scripts/` is a vendored copy,** with its
-  self-test and its requirements file where it has them. Never edit one here.
-  Each is the file this organisation's other public repositories carry under
-  the same name (compare blob ids with `dagster-dex`'s `scripts/`), so a
-  local edit is drift, and a defect in one is fixed at its source and
-  vendored again.
-  `scripts/adr_preconditions.py` is this tree's own: it reads `docs/adr/` and
-  this tree's citations of those records, and nothing else.
-- **The suite imports `ration`,** from the release the public
-  `catincloud-labs/ration` uploads to PyPI. `pyproject.toml`'s `service`
-  extra pins the distribution `catincloud-ration`, which imports as `ration`,
-  to one exact version (`pyproject.toml` says why an index requirement),
-  `tests/test_serve.py` and `tests/test_produce.py` import it, and both
-  `tests` jobs install the extra from the package index, with no
-  credential. There is no skip: a suite that cannot import the codec the
-  comparer runs is red.
-- **`src` is held to a coding standard at its strictest class, class A, read
-  by `scripts/check_power_of_ten.py`** in the `power of ten` job: cyclomatic
-  ceiling 10, at most 40 statements a function, strict typing, no recursion,
-  no `while True`, no `global` or `nonlocal`, no mutable default argument, no
-  blind `except`, and no call or load by a name computed at run time. The
-  vendored `check_*.py` copies under `scripts/` are class B, named one by one
-  in the job because the rest of that directory is this repository's own
-  class C code: ceiling 15, 60 statements, the type checker's default. A copy
-  that misses a class B ceiling is fixed at its source. The check is the
-  **one reader of suppressions**: a deviation is a `noqa` or a
-  `type: ignore[code]` that names the rule with its reason on the same line,
-  and one that is unused or gives no reason is red.
-  - **Four of the five class A deviations the checker counts are the design;**
-    the fifth is the blind `except` with which the calibration's outcome
-    reader records what an arm raised. The four: `produce.resolve` imports the
-    module `--load` and `--carve` name, which is the deployer's own tree;
-    `conformance_calibration.observed_outcomes` calls a contract's `test_`
-    methods by name, as pytest collects them; the tier-2 contract calls
-    `changed_layers`, which the model's `Fingerprint` declares and the
-    protocol does not; and the contract's one fixture is decorated by
-    pytest, which the type checker reads this tree without.
-  - **`power-of-ten.json` at the root declares what `src`'s own suite
-    reads.** Rule 3 lists `src`'s two reads of what another process sends:
-    the comparer's receive, bounded at a whole frame at `ration`'s maximum
-    and read by `tests/test_serve.py::TestTheReceiveIsBounded`, and the
-    producer's read of the comparer's answer, bounded at `MAX_ANSWER_BYTES`
-    and read by `tests/test_produce.py::TestTheAnswerIsBounded`. Each names a
-    violator that refuses too late. `deliver.py`'s `git` calls work on a
-    clone this process made, so they are not on the list. Rule 5 names
-    `tests/test_load_time_checks.py`, whose `PLANTS` table holds one wrong
-    fact per load-time check in `src`, and which walks `src` so a check
-    added with a message of its own and no plant reads red. A load-time check is an explicit `raise`
-    at a module's top level, never an `assert`. The day `src` adds a read
-    from another process, the declaration is false, and the same change
-    lists the read and names its reader.
 - **Enable the hook per clone - it does not install itself - unless the
   clone already sets a hooks directory.** If `git config --get core.hooksPath`
   prints a value (it reads every scope, so a global setting counts), keep it:
@@ -290,17 +211,98 @@ heading of its own, after the block.
   with no warning, replacing a local one and overriding a global one, so on a
   clone that had a hooks directory it stops every other hook that directory
   ran here. The rule follows `catincloud-labs/dagster-dex#172`, and the header
-  of `.githooks/commit-msg` points here. `scripts/check_hook_mode.py`, in the
-  `closing keywords` job, refuses a tracked `.githooks/commit-msg` whose
-  index mode is not `100755`, the mode git on Linux and macOS needs to run
-  it.
-- Markdown is linted by the `markdown` job with `.github/markdownlint.json`,
-  passed by path. Two rules are off, both deliberately: `MD013` (line length)
-  and `MD041` (first line must be a top-level heading). `MD041` is off
-  because the GitHub templates under `.github/` correctly do not start with
-  an H1 - the PR or issue title is the heading - and that is the shape GitHub
-  expects, not a defect to fix. A `.markdownlint.json` at the root would not
-  be read: the config is named on the command line.
+  of `.githooks/commit-msg` points here.
+  - `scripts/check_hook_mode.py`, in the `closing keywords` job, refuses a
+    tracked `.githooks/commit-msg` whose index mode is not `100755`, the mode
+    git on Linux and macOS needs to run it.
+- **Markdown is linted** by the `markdown` job with
+  `.github/markdownlint.json`, passed by path. Two rules are off, both
+  deliberately: `MD013` (line length) and `MD041` (first line must be a
+  top-level heading). `MD041` is off because the GitHub templates under
+  `.github/` correctly do not start with an H1 - the PR or issue title is the
+  heading - and that is the shape GitHub expects, not a defect to fix. A
+  `.markdownlint.json` at the root would not be read: the config is named on
+  the command line.
+- **The checks are two workflows, and each guard they run is a script in this
+  tree.** The suite and the Markdown lint are the two that are not: `pytest`
+  and `markdownlint-cli2`, each named in the job that runs it.
+  - `.github/workflows/checks.yml`: count its jobs with
+    `sed -n '/^jobs:/,$p' .github/workflows/checks.yml | grep -c '^  [a-z0-9-]*:$'`
+    or read the file, never a number written here. The class carries digits
+    because `tests-3-13` has them, and a class without digits misses that job.
+  - `.github/workflows/pr-hygiene.yml`: the verification-section gate and the
+    deploy-label guard, which is why it listens for `labeled`. Its rendered
+    job name is the required-check context, so neither its job id may change
+    nor a `name:` be added; the file says why.
+  - The release path is two more workflows, in the release bullet below, so
+    `.github/workflows/` holds four files. None of the four calls an action
+    from another repository of this organisation, and none reads a secret but
+    the run's own token.
+- **The release path is `.github/workflows/publish.yml`, and nothing uploads
+  from a private repository.** That file's name and its upload jobs'
+  environments, `pypi` and `testpypi`, are what the trusted publishers on PyPI
+  and TestPyPI are registered against: rename the file or an environment and
+  the index refuses the upload. `.github/workflows/release.yml` holds the tag
+  checks and is called by it. Read the jobs from the two files, never from a
+  list written here. `rehearse` and `publish` run only where the repository is
+  public.
+  - **A session never cuts or pushes a `v*` tag, and never creates an
+    environment or a publisher:** those are the owner's.
+  - `.github/allowed_signers` names the key a release tag is signed by, and a
+    tag signed by a key it does not name does not verify.
+  - The version is written twice, in `pyproject.toml` and as `__version__` in
+    `src/crosslink/__init__.py`, and they move together: the `build` job
+    refuses a wheel where they differ.
+- **Every `check_*.py` under `scripts/` is a vendored copy,** with its
+  self-test and its requirements file where it has them. Never edit one here.
+  Each is the file this organisation's other public repositories carry under
+  the same name (compare blob ids with `dagster-dex`'s `scripts/`), so a local
+  edit is drift, and a defect in one is fixed at its source and vendored again.
+  `scripts/adr_preconditions.py` is this tree's own: it reads `docs/adr/` and
+  this tree's citations of those records, and nothing else.
+- **The suite imports `ration`,** from the release the public
+  `catincloud-labs/ration` uploads to PyPI. `pyproject.toml`'s `service` extra
+  pins the distribution `catincloud-ration`, which imports as `ration`, to one
+  exact version (`pyproject.toml` says why an index requirement),
+  `tests/test_serve.py` and `tests/test_produce.py` import it, and both `tests`
+  jobs install the extra from the package index, with no credential. There is
+  no skip: a suite that cannot import the codec the comparer runs is red.
+- **`src` is held to a coding standard at its strictest class, class A, read
+  by `scripts/check_power_of_ten.py`** in the `power of ten` job: cyclomatic
+  ceiling 10, at most 40 statements a function, strict typing, no recursion,
+  no `while True`, no `global` or `nonlocal`, no mutable default argument, no
+  blind `except`, and no call or load by a name computed at run time.
+  - The vendored `check_*.py` copies under `scripts/` are class B, named one
+    by one in the job because the rest of that directory is this repository's
+    own class C code: ceiling 15, 60 statements, the type checker's default. A
+    copy that misses a class B ceiling is fixed at its source.
+  - `scripts/check_power_of_ten.py` is the **one reader of suppressions**: a
+    deviation is a `noqa` or a `type: ignore[code]` that names the rule with
+    its reason on the same line, and one that is unused or gives no reason is
+    red.
+  - **Four of the five class A deviations the checker counts are the design;**
+    the fifth is the blind `except` with which the calibration's outcome
+    reader records what an arm raised. The four: `produce.resolve` imports the
+    module `--load` and `--carve` name, which is the deployer's own tree;
+    `conformance_calibration.observed_outcomes` calls a contract's `test_`
+    methods by name, as pytest collects them; the tier-2 contract calls
+    `changed_layers`, which the model's `Fingerprint` declares and the
+    protocol does not; and the contract's one fixture is decorated by
+    pytest, which the type checker reads this tree without.
+  - **`power-of-ten.json` at the root declares what `src`'s own suite reads.**
+    Rule 3 lists `src`'s two reads of what another process sends: the
+    comparer's receive, bounded at a whole frame at `ration`'s maximum and read
+    by `tests/test_serve.py::TestTheReceiveIsBounded`, and the producer's read
+    of the comparer's answer, bounded at `MAX_ANSWER_BYTES` and read by
+    `tests/test_produce.py::TestTheAnswerIsBounded`. Each names a violator that
+    refuses too late. `deliver.py`'s `git` calls work on a clone this process
+    made, so they are not on the list. Rule 5 names
+    `tests/test_load_time_checks.py`, whose `PLANTS` table holds one wrong fact
+    per load-time check in `src`, and which walks `src` so a check added with a
+    message of its own and no plant reads red. A load-time check is an explicit
+    `raise` at a module's top level, never an `assert`. The day `src` adds a
+    read from another process, the declaration is false, and the same change
+    lists the read and names its reader.
 - **A false comment in a code or configuration file is rewritten, and its
   old text is cut.** This covers a comment or a docstring in any file that is
   not Markdown: `.py`, `.toml`, `.yml`, `.sh`, `.json` and the like. When one
@@ -309,15 +311,17 @@ heading of its own, after the block.
   under a marker or as a correction in place (*this used to say*), and it is
   not moved to `CHANGELOG.md` or any other history home: it stays in git
   history, and the pull request that rewrites it says in its body what was
-  cut. A `.md` file is a document, and a false sentence in one follows
-  *Living documents and records* below instead. A vendored `check_*.py` under
-  `scripts/` is not edited here, so a false comment in one is cut at its
-  source and vendored again. A marker or an in-place correction in any other
-  file that is not Markdown is rewritten by the next change that touches its
-  sentence, by the same rule. This lists the markers written with the word
-  `DEAD`, from anywhere in the checkout, and prints nothing when there are
-  none: `git grep -n -w DEAD -- ':/' ':(top,exclude)*.md'`. A correction
-  written in prose has no fixed form, and no command lists it.
+  cut.
+  - A `.md` file is a document, and a false sentence in one follows *Living
+    documents and records* below instead.
+  - A vendored `check_*.py` under `scripts/` is not edited here, so a false
+    comment in one is cut at its source and vendored again.
+  - A marker or an in-place correction in any other file that is not Markdown
+    is rewritten by the next change that touches its sentence, by the same
+    rule. This lists the markers written with the word `DEAD`, from anywhere
+    in the checkout, and prints nothing when there are none:
+    `git grep -n -w DEAD -- ':/' ':(top,exclude)*.md'`. A correction written
+    in prose has no fixed form, and no command lists it.
 - **This repository's records,** for *Living documents and records* below,
   are the accepted ADRs in `docs/adr/` (not `0000-template.md`) and the
   entries of its history homes: `CHANGELOG.md`, and any `*.history.md` that
