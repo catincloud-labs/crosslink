@@ -58,20 +58,10 @@ runs has not exercised the comparer.
 
 ### The auto-close trap
 
-GitHub's reference parser closes an issue when a closing verb (`close`, `fix`,
-`resolve`, and their variants) is immediately followed by `#N`, anywhere in a
-commit message or PR body. It does not read the surrounding sentence, and a
-code span does not protect it - a line explaining that you are *not* closing
-`#N` will close `#N`.
-
-Only adjacency fires. Write "part of #N" or "refs #N". When you do intend to
-close something, say so explicitly in the `Autoclose:` trailer of the PR body,
-so the effect is stated as data rather than inferred from prose.
-
-The `closing keywords` check also reads the pull request title, and refuses
-a closing verb before a number there even when the close is meant. The title
-becomes the squash commit's subject and holds no trailer, so a close you mean
-goes in the PR body, with its `Autoclose:` trailer.
+The closing-verb rule, for commit messages, PR bodies and the PR title, is in
+`AGENTS.md`, *Change workflow*. GitHub's reference parser does not read the
+surrounding sentence, which is why a close you mean is stated as data, in the
+`Autoclose:` trailer, rather than inferred from prose.
 
 ## Filing something
 
