@@ -11,6 +11,22 @@ from, with the date it was read and what it was read against. This lead is
 living; the entries below it are the record: read each as of when it was
 written.
 
+## `AGENTS.md`, *Merging, the cold review and the record*, two sentences
+
+Read 2026-12-02 against `main` at `64d9732` and the owner's ruling that a
+merge is never a session's act: every session now acts as the
+organisation's own GitHub App, whose merge GitHub refuses, and the owner
+runs the merge from a login no session holds. The subsection is kept
+byte-identical across the organisation's repositories, and both sentences
+were rewritten there to say so. The bullet *A session opens the pull request
+and stops* read:
+
+> It does not merge, deploy or widen a token's reach without the owner's word in that session.
+
+The bullet *A pull request leaves draft when its code is ready* ended:
+
+> Leaving draft removes the last lock GitHub enforces against an `--admin` merge of a green pull request, so after it the guard is the owner's word to merge and the permission layer.
+
 ## `CLAUDE.md`, its opening paragraph
 
 Read 2026-12-02 against Claude Code's memory documentation,
