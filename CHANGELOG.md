@@ -11,6 +11,19 @@ from, with the date it was read and what it was read against. This lead is
 living; the entries below it are the record: read each as of when it was
 written.
 
+## `CLAUDE.md`, its opening paragraph
+
+Read 2026-12-02 against Claude Code's memory documentation,
+<https://code.claude.com/docs/en/memory>, in the change that rewrites the
+paragraph (#45). Claude Code reads `AGENTS.md` by itself, by default only
+while no `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` other than the
+user's own `~/.claude/CLAUDE.md` sits in the working directory or above it.
+The sentence was rewritten to say so, and that the import stays because one
+such file anywhere on a session's path would otherwise turn the rules off. It
+read:
+
+> This file exists because Claude Code loads `CLAUDE.md` automatically and does not load `AGENTS.md` - so without it, the rules that govern this repo would sit in a file nothing reads.
+
 ## `AGENTS.md`, its opening paragraph
 
 Read 2026-11-25 against `main` at `99e0fda`, in the change that adds the
