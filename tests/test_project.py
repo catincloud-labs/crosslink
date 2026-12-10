@@ -351,6 +351,15 @@ FORMS = [
         [("a", "b"), ("c",)], [], [], id="E1",
     ),
     pytest.param(
+        {
+            "f": _model_tests(
+                "{unique_combination_of_columns: %s}" % _AB,
+                extra=", columns: [{name: a, tests: [unique]}]",
+            )
+        },
+        [("a", "b"), ("a",)], [], [], id="E1-unique-on-the-composites-first-column",
+    ),
+    pytest.param(
         {"f": _column_tests("{relationships: {to: \"ref('dim', v=2)\", field: d}}")},
         [], [], [_VERSION_NOTE], id="E2",
     ),

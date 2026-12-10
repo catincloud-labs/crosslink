@@ -196,8 +196,8 @@ Three functions, none of which raises on bad input (l.12-15): an unreadable
 or contradictory file is skipped, with a note. They read dbt's
 schema-test names, `unique`, `not_null` and `relationships` (l.5-10), and
 `unique_combination_of_columns` for a composite key, bare or as
-`dbt_utils.unique_combination_of_columns` (`_composite_keys`, l.271-273 and
-l.302).
+`dbt_utils.unique_combination_of_columns` (`_COMPOSITE_TEST` and
+`_COMPOSITE_NAMES` l.271-273, read by `_composite_keys` at l.302).
 An entry's tests are read under `tests:` and `data_tests:` both
 (`_entry_tests`, l.180-198), a test named by `test_name:` is read
 (`_test_names`, l.131-162), and a test's inputs are read beside its name or
@@ -237,9 +237,11 @@ is no join (`_relationship_target`, l.93-101).
   duplicate rule is stated here (l.506-511) and carried by `_converge`
   (l.551-565): a repeat with identical content collapses, and with different
   content **the first is kept and the others are noted**.
-- A file in dbt's newer semantic-layer spelling gets one note naming it,
-  from `parse_declarations` (l.228) and `parse_semantics` (l.533) alike
-  (`_newer_spelling_note`, l.635-650); what is read from it does not change.
+- A file in dbt's newer semantic-layer spelling gets one note naming it
+  from each parser that reads it, `parse_declarations` (l.228) and
+  `parse_semantics` (l.533) (`_newer_spelling_note`, l.635-650), so the dbt
+  format, which routes a file holding `models:` and `metrics:` to both,
+  notes such a file twice. What is read from it does not change.
 
 ### The construction question (`context.py`)
 
