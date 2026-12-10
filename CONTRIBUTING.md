@@ -43,6 +43,13 @@ to collect. That is a red and
 not a skip, on purpose: a suite that cannot import the codec the comparer
 runs has not exercised the comparer.
 
+`tests/test_dbt_spelling.py` fetches dbt's published schemas and test
+definitions at the revisions `registries/dbt-spelling.yml` pins, from GitHub
+and PyPI with no credential, and checks each against its recorded sha256.
+Without the network the cases that read a pinned file fail, naming the
+fetch they could not make, and none is skipped: a comparison that
+compared nothing would read green.
+
 ## Workflow
 
 1. **Branch off `main`.** One logical change per branch, even when several
