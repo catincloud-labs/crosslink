@@ -31,13 +31,20 @@ read side of the comparison #48's decision 4 rules:
   planted after its sha256 check, the sha256 check refuse a planted file, and
   a fetch that fails name the pin it could not fetch;
 - **holds every dbt spelling the README's section on dbt's spellings names
-  to the kept list**, one way (#48, ruling 8.6).
+  to the kept list**, one way (#48, ruling 8.6);
+- **holds the daily run's reading of the newest to its workflow** (#54): the
+  workflow sets the variable `published` reads, each pin is read at the
+  revision its file names, unchecked, the newest is resolved as each pin's
+  `newest` field says, and a ref a dispatch gives is read in its place.
 
 **It needs the network**, for the pinned files, and runs in the `tests` job,
 which is required, so it is required with no ruleset change (#48, ruling
 9.3). Without the network the fixture that fetches raises `FetchFailed`,
 naming the pin, and every case that reads a pinned file errors; nothing
 skips (#48, ruling 10.4). Nothing of dbt's is tracked here (ruling 10.1).
+`.github/workflows/dbt-newest.yml` runs this file daily against the newest
+of each pin instead, read unchecked, and files an issue on a red (#48,
+rulings 9.1 and 9.2; #54).
 
 **What it does not see.** The schemas say which keys dbt allows, not what dbt
 does with them. A test's input is compared with its definition's parameters,
@@ -51,8 +58,10 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import io
 import json
 import re
+import zipfile
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
@@ -469,13 +478,14 @@ def test_the_parsers_read_each_kept_spelling_where_the_list_says(entry, place):
 
 @pytest.fixture(scope="module")
 def published() -> dict[str, str]:
-    """Each pin's text, fetched at its revision and checked against its sha256.
+    """Each pin's text, fetched at its revision and checked against its sha256,
+    or at the newest, unchecked, where the daily run says so (#54).
 
     A fetch that fails raises `FetchFailed` here, naming the pin, and every
     case that reads a pinned file errors with it: never a skip (#48, ruling
     10.4)."""
 
-    return dbt_spelling.pinned(REGISTRY["pins"])
+    return dbt_spelling.published(REGISTRY["pins"])
 
 
 @pytest.fixture
@@ -769,3 +779,77 @@ def test_the_readme_case_refuses_a_section_it_cannot_read(readme, expected):
 
     with pytest.raises(SectionNotFound, match=expected):
         named_spellings(readme)
+
+
+# --- The newest, read by the daily run (#48, rulings 9.2 and 10.2; #54) -----------
+
+def test_the_daily_run_sets_the_variable_published_reads():
+    """`.github/workflows/dbt-newest.yml` names the file of revisions by the
+    variable `published` reads, and resolves it with this module's command
+    line: a rename on either side reads the pins in the newest's place."""
+
+    workflow = (dbt_spelling.REGISTRY.parent.parent / ".github" / "workflows" / "dbt-newest.yml").read_text(encoding="utf-8")
+    assert f"{dbt_spelling.NEWEST}: " in workflow
+    assert "python tests/dbt_spelling.py --out " in workflow
+
+
+def _wheel(member: str) -> bytes:
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w") as archive:
+        archive.writestr(member, "{% test unique(model, column_name) %}{% endtest %}")
+    return data.getvalue()
+
+
+def test_published_reads_each_pin_where_the_newest_file_says_unchecked(monkeypatch, tmp_path):
+    revisions = {str(pin["name"]): {"revision": f"r-{pin['name']}"} for pin in REGISTRY["pins"]}
+    revisions["dbt-adapters"]["path"] = "dbt_adapters-9.9.9-py3-none-any.whl"
+    (tmp_path / "revisions.json").write_text(json.dumps(revisions), encoding="utf-8")
+    monkeypatch.setenv(dbt_spelling.NEWEST, str(tmp_path / "revisions.json"))
+    read: list[tuple[str, str, str]] = []
+
+    def fetch(pin: dict[str, Any], at: str) -> bytes:
+        read.append((str(pin["name"]), at, str(pin["path"])))
+        return _wheel(str(pin["member"])) if "member" in pin else b"{}"
+
+    monkeypatch.setattr(dbt_spelling, "_fetch", fetch)
+    texts = dbt_spelling.published(REGISTRY["pins"])
+
+    assert sorted(read) == sorted((name, at["revision"], at.get("path", _pin(name)["path"])) for name, at in revisions.items())
+    assert set(texts) == set(revisions)
+
+
+def test_the_newest_of_each_pin_is_resolved_as_its_newest_field_says(monkeypatch):
+    head = "c" * 40
+    calls: list[tuple[str, ...]] = []
+
+    def run(*argv: str) -> str:
+        calls.append(argv)
+        if argv[0] == "gh":
+            return "1.9.9\n"
+        return "".join(f"{head}\t{name}\n" for name in argv[3:])
+
+    release = {"info": {"version": "9.9.9"}, "urls": [
+        {"filename": "dbt_adapters-9.9.9-py3-none-any.whl", "packagetype": "bdist_wheel"},
+        {"filename": "dbt_adapters-9.9.9.tar.gz", "packagetype": "sdist"},
+    ]}
+    monkeypatch.setattr(dbt_spelling, "_run", run)
+    monkeypatch.setattr(dbt_spelling, "fetch_url", lambda url: json.dumps(release).encode())
+    found = dbt_spelling.newest(REGISTRY["pins"], {"dbt-labs/dbt-jsonschema": ""})
+
+    assert {name: (at["revision"], at.get("path")) for name, at in found.items()} == {
+        **{str(pin["name"]): (head, None) for pin in REGISTRY["pins"] if pin["repository"] == "dbt-labs/dbt-jsonschema"},
+        "dbt-utils": ("1.9.9", None),
+        "dbt-adapters": ("9.9.9", "dbt_adapters-9.9.9-py3-none-any.whl"),
+    }
+    assert [argv[3:] for argv in calls if "https://github.com/dbt-labs/dbt-jsonschema" in argv] == [("HEAD",)]
+
+
+def test_a_ref_a_dispatch_gives_is_read_in_place_of_the_newest(monkeypatch):
+    def refuse(*argv: str) -> str:
+        raise AssertionError(f"resolved the newest where a ref was given: {argv}")
+
+    monkeypatch.setattr(dbt_spelling, "_run", refuse)
+    commit = "a" * 40
+    found = dbt_spelling.newest([_pin("latest")], {"dbt-labs/dbt-jsonschema": commit})
+
+    assert found["latest"]["revision"] == commit
