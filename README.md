@@ -91,7 +91,9 @@ nothing about what it writes.
 
 **A release that changes what the parsers read can move two hashes.** It
 moves the snapshot digest of an unchanged project that holds a form it newly
-reads. It moves the layer hash of a model whose SQL it reads as naming
+reads, no longer reads, or reads differently
+([#48's ruling 6.4](https://github.com/catincloud-labs/crosslink/issues/48#issuecomment-7601996788)).
+It moves the layer hash of a model whose SQL it reads as naming
 different dependencies, as reading a versioned `ref()` as no dependency does
 ([#48's ruling 3.1](https://github.com/catincloud-labs/crosslink/issues/48#issuecomment-7596913550)).
 The first comparison after the move answers `drift`, once. A release that
