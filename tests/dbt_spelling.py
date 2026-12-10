@@ -1,9 +1,10 @@
 # Copyright 2026 David Anaya
 # SPDX-License-Identifier: Apache-2.0
-"""dbt's spelling, as the parsers read it, compared with dbt's published files.
+"""dbt's spelling, as crosslink reads it, compared with dbt's published files.
 
 `registries/dbt-spelling.yml` holds the `kept` list of the dbt spellings the
-parsers in `crosslink.declarations` read, and where they read each; the
+parsers in `crosslink.declarations` read, and where they read each, with the
+two keys of `dbt_project.yml` that `crosslink.dbt` reads (#48, ruling 8.7); the
 `ignored` list of the ones they leave unread on purpose, each with its reason;
 and the `pins` of the published files both are compared with (#48, rulings
 7.1, 8.1 and 8.5). This module loads that file, fetches the pinned files and
@@ -36,9 +37,13 @@ a host that hangs costs one pin's `ATTEMPTS`, not that once per test.
 hand them a planted copy of a schema or a definition after the sha256 check
 and see them go red.
 
-- `read_side`, for each place a kept `key` is read at: a key either schema
-  allows there that is on neither list, and a kept key neither schema allows
-  (#48, ruling 8.1).
+- `read_side`, for each place in a declaration file a kept `key` is read at:
+  a key either schema allows there that is on neither list, and a kept key
+  neither schema allows (#48, ruling 8.1).
+- `project_side`, for `dbt_project.yml`, one way: a kept key neither
+  `dbt_project` schema allows at its top level. A key they allow there that
+  crosslink does not read is not compared, so the ignored list holds none
+  (#48, ruling 8.7).
 - `inputs`, for each kept `test`: the test is defined in a pinned
   definition, each input read is a parameter of it, and each other parameter
   is on the ignored list (#48, rulings 4.3 and 8.3). A test written under a
@@ -76,6 +81,14 @@ import yaml
 #: The file of lists and pins, at the top of the tree, outside `src`, so it
 #: ships in neither the wheel nor the sdist (#48, ruling 8.5).
 REGISTRY = Path(__file__).resolve().parent.parent / "registries" / "dbt-spelling.yml"
+
+#: The place a kept key of `dbt_project.yml` is read at, its top level
+#: (#48, ruling 8.7). Every other place is a path in a declaration file.
+PROJECT = "dbt_project.yml"
+
+#: The `holds` of a pin that is a JSON Schema: of a declaration file, and of
+#: `dbt_project.yml`.
+SCHEMAS = ("schema", "project_schema")
 
 #: Where the pinned files come from, by the `source` field of a pin.
 _GITHUB_RAW = "https://raw.githubusercontent.com/{repository}/{revision}/{path}"
@@ -227,7 +240,7 @@ def member_text(pin: Mapping[str, Any], data: bytes) -> str:
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
                 return archive.read(str(pin["member"])).decode("utf-8")
         text = data.decode("utf-8")
-        if pin.get("holds") == "schema":
+        if pin.get("holds") in SCHEMAS:
             json.loads(text)
         return text
     except (KeyError, zipfile.BadZipFile, ValueError) as exc:
@@ -361,7 +374,7 @@ def read_side(registry: Mapping[str, Any], schemas: Mapping[str, Mapping[str, An
 
     findings: list[str] = []
     kept = [entry for entry in registry["kept"] if entry["kind"] == "key"]
-    for place in sorted({place for entry in kept for place in entry["places"]}):
+    for place in sorted({place for entry in kept for place in entry["places"] if place != PROJECT}):
         named = {name: keys_at(schema, place) for name, schema in schemas.items()}
         allowed = set().union(*named.values())
         for key in sorted(allowed - _on_a_list(registry, place)):
@@ -373,6 +386,21 @@ def read_side(registry: Mapping[str, Any], schemas: Mapping[str, Mapping[str, An
             if place in entry["places"] and entry["spelling"] not in allowed
         )
     return findings
+
+
+def project_side(registry: Mapping[str, Any], schemas: Mapping[str, Mapping[str, Any]]) -> list[str]:
+    """Each kept key of `dbt_project.yml` neither schema allows, as findings.
+
+    One way (#48, ruling 8.7): a key the schemas allow that crosslink does
+    not read is not compared.
+    """
+
+    allowed = set().union(*(keys_at(schema, "$") for schema in schemas.values()))
+    return [
+        f"{PROJECT}: the kept key {entry['spelling']!r} is allowed by neither schema"
+        for entry in registry["kept"]
+        if PROJECT in entry["places"] and entry["spelling"] not in allowed
+    ]
 
 
 def inputs(registry: Mapping[str, Any], definitions: Mapping[str, list[str]]) -> list[str]:

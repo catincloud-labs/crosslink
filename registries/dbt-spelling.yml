@@ -1,19 +1,20 @@
 # Copyright 2026 David Anaya
 # SPDX-License-Identifier: Apache-2.0
 #
-# dbt's spelling, as the parsers in `crosslink.declarations` read it: the dbt
-# spellings they read and where they read each (`kept`), the ones they leave
-# unread on purpose, each with its reason (`ignored`), and the published files
-# both are compared with (`pins`). One file, outside `src`, so it ships in
-# neither the wheel nor the sdist (#48, ruling 8.5).
+# dbt's spelling, as crosslink reads it: the dbt spellings the parsers in
+# `crosslink.declarations` read and where they read each, and the two keys of
+# `dbt_project.yml` that `crosslink.dbt` reads (`kept`); the ones the parsers
+# leave unread on purpose, each with its reason (`ignored`); and the published
+# files both are compared with (`pins`). One file, outside `src`, so it ships
+# in neither the wheel nor the sdist (#48, ruling 8.5).
 #
 # Read by `tests/test_dbt_spelling.py`, through `load` in
 # `tests/dbt_spelling.py`, which refuses a key written twice. That test checks
-# this file's shape, holds each kept spelling to the parsers with a contract
-# case (#48, ruling 7.1), compares both lists with the pinned files, red both
-# ways (#48, rulings 8.1 and 8.3), and holds each spelling the README's
-# section on dbt's spellings names to the kept list, one way (#48, ruling
-# 8.6).
+# this file's shape, holds each kept spelling to what crosslink reads with a
+# contract case (#48, ruling 7.1), compares both lists with the pinned files,
+# red both ways (#48, rulings 8.1 and 8.3), and holds each spelling the
+# README's section on dbt's spellings names to the kept list, one way (#48,
+# ruling 8.6).
 #
 # What `kind` says, and what `places` means for it:
 #
@@ -21,7 +22,11 @@
 #            for the document's top level, `.<key>` for the value under a
 #            key, and `[]` for each item of a list. A test entry's single key
 #            is the test's name, so `...tests[].relationships` is the mapping
-#            that test's inputs sit beside.
+#            that test's inputs sit beside. The place `dbt_project.yml` is
+#            that file's top level, compared one way: a kept key there is red
+#            when neither `dbt_project` schema allows it, and a key they allow
+#            that crosslink does not read is not compared, so no ignored
+#            entry sits there (#48, ruling 8.7).
 #   default  a value the parsers assume where the key is not written; each
 #            place is the path of the key it stands for.
 #   test     a test's name; each place is a test list it is read from.
@@ -37,7 +42,9 @@
 # from it.
 #
 # The pins are fetched at run time and checked against their sha256s (#48,
-# ruling 10.1); `newest` says what a run against the newest would read in a
+# ruling 10.1). `holds` says what a pin is: `schema`, the JSON Schema of a
+# declaration file; `project_schema`, that of `dbt_project.yml`; or
+# `definition`, a file holding tests' definitions. `newest` says what a run against the newest would read in a
 # pin's place (#48, ruling 10.2): `head`, its repository's default branch
 # head, or `release`, its latest release on GitHub or PyPI. A pin moves with a
 # ruling, and a key that joins the kept list moves the schema pins in the same
@@ -60,6 +67,22 @@ pins:
     revision: 6a401244651d3b5e0fd2f7cfcfb120187118edb4
     path: schemas/latest_fusion/dbt_yml_files-latest-fusion.json
     sha256: 9f9a6470fa5a6d7b78952fa164c229e634265f59626857648fcca1fd47cb6763
+  - name: latest_project
+    holds: project_schema
+    source: github
+    newest: head
+    repository: dbt-labs/dbt-jsonschema
+    revision: 6a401244651d3b5e0fd2f7cfcfb120187118edb4
+    path: schemas/latest/dbt_project-latest.json
+    sha256: a27ea5930dd964190ac0b4f9e70cc56aadd0c0eee70759ef340cf1a9c833eba2
+  - name: latest_fusion_project
+    holds: project_schema
+    source: github
+    newest: head
+    repository: dbt-labs/dbt-jsonschema
+    revision: 6a401244651d3b5e0fd2f7cfcfb120187118edb4
+    path: schemas/latest_fusion/dbt_project-latest-fusion.json
+    sha256: 74a694eb8ee19606a13e2d7d18fc5578b98c89a38336bd56e08de750416e1a3d
   - name: dbt-utils
     holds: definition
     source: github
@@ -79,6 +102,18 @@ pins:
     sha256: 64f14833f3aa86805702548ba1a2f4449ae77d21e360d9fe76d838aa68b1bf2f
 
 kept:
+  - spelling: name
+    kind: key
+    places:
+      - dbt_project.yml
+    read_by: _project_header
+    reads: the project's name, the fallback name, with a note, when it is not written
+  - spelling: model-paths
+    kind: key
+    places:
+      - dbt_project.yml
+    read_by: _normalized_model_paths
+    reads: the directories models are read from, `models` when it is not written
   - spelling: models
     kind: key
     places:

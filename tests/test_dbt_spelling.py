@@ -1,10 +1,11 @@
 # Copyright 2026 David Anaya
 # SPDX-License-Identifier: Apache-2.0
-"""The dbt spellings the parsers read, held to the parsers, to dbt's published
-files and to the README.
+"""The dbt spellings crosslink reads, held to what it reads, to dbt's
+published files and to the README.
 
 `registries/dbt-spelling.yml` lists the dbt spellings the parsers in
-`crosslink.declarations` read and where (`kept`), the ones they leave unread on
+`crosslink.declarations` read and where, with the two keys of
+`dbt_project.yml` that `crosslink.dbt` reads (`kept`), the ones they leave unread on
 purpose (`ignored`), and the pins of the published files both are compared
 with. `tests/dbt_spelling.py` loads it and compares. This file, for #52, the
 read side of the comparison #48's decision 4 rules:
@@ -22,7 +23,9 @@ read side of the comparison #48's decision 4 rules:
 - **compares both lists with the pinned files**, red both ways: the keys
   with `latest` and `latest_fusion` (#48, rulings 4.1 and 8.1), and the test
   inputs with dbt-adapters' `builtin.sql` and dbt-utils'
-  `unique_combination_of_columns` (#48, rulings 4.3 and 8.3);
+  `unique_combination_of_columns` (#48, rulings 4.3 and 8.3); and the kept
+  keys of `dbt_project.yml` with the two `dbt_project` schemas, one way (#48,
+  ruling 8.7);
 - **shows each arm of those comparisons fire** on a copy of a pinned file
   planted after its sha256 check, the sha256 check refuse a planted file, and
   a fetch that fails name the pin it could not fetch;
@@ -38,9 +41,9 @@ skips (#48, ruling 10.4). Nothing of dbt's is tracked here (ruling 10.1).
 **What it does not see.** The schemas say which keys dbt allows, not what dbt
 does with them. A test's input is compared with its definition's parameters,
 not with how the test uses it. A `form` is held to the parsers alone. The
-contract cases read the parsers through their three public functions, so a
-spelling read elsewhere in the package, such as `dbt_project.yml`'s, is not
-listed.
+contract cases read the parsers through their three public functions, and
+`dbt_project.yml` through `DbtProject`, so a spelling read elsewhere in the
+package is not listed.
 """
 
 from __future__ import annotations
@@ -58,7 +61,7 @@ import pytest
 import yaml
 
 import dbt_spelling
-from crosslink import declarations
+from crosslink import dbt, declarations
 
 REGISTRY = dbt_spelling.load()
 README = Path(__file__).resolve().parent.parent / "README.md"
@@ -80,7 +83,7 @@ OPTIONAL: dict[str, dict[str, type]] = {"pins": {"member": str}, "kept": {}, "ig
 #: The fixed set of values each field that classifies takes. The file's
 #: header says what each `kind` means.
 CLASSIFYING = {
-    ("pins", "holds"): {"schema", "definition"},
+    ("pins", "holds"): {"schema", "project_schema", "definition"},
     ("pins", "source"): {"github", "pypi"},
     ("pins", "newest"): {"head", "release"},
     ("kept", "kind"): {"key", "default", "test", "input", "form"},
@@ -121,6 +124,11 @@ def shape_errors(data: Any) -> list[str]:
             continue
         for index, entry in enumerate(data[section]):
             errors += _entry_errors(section, index, entry)
+    errors += [
+        f"ignored[{index}] sits at {dbt_spelling.PROJECT}, which is compared one way and holds no ignored key"
+        for index, entry in enumerate(data["ignored"])
+        if dbt_spelling.PROJECT in entry["places"]
+    ]
     if errors:
         return errors
     listed = Counter(
@@ -156,6 +164,10 @@ def _planted(change: Callable[[dict[str, Any]], Any]) -> dict[str, Any]:
         pytest.param(
             lambda d: d["ignored"].append({"spelling": "columns", "kind": "key", "places": ["$.models[]"], "reason": "x"}),
             "'columns' at $.models[] is listed 2 times", id="a spelling on both lists",
+        ),
+        pytest.param(
+            lambda d: d["ignored"].append({"spelling": "profile", "kind": "key", "places": ["dbt_project.yml"], "reason": "x"}),
+            "sits at dbt_project.yml, which is compared one way", id="an ignored key in dbt_project.yml",
         ),
     ],
 )
@@ -380,6 +392,19 @@ def _renamed(document: Any, entry: dict[str, Any], place: str) -> Any:
     return renamed
 
 
+BASE_PROJECT = {"name": "shop", "model-paths": ["transform"]}
+
+
+def _read_project(project: dict[str, Any]) -> str:
+    """What `DbtProject` reads from a tree holding `project` as its
+    `dbt_project.yml` and one model under `transform/`, without the notes."""
+
+    files = {"dbt_project.yml": yaml.safe_dump(project), "transform/staging/orders.sql": "select 1\n"}
+    read = dataclasses.asdict(dbt.DbtProject(files).declarations())
+    read.pop("notes")
+    return json.dumps(read, sort_keys=True, default=str)
+
+
 def _top(entry: dict[str, Any], place: str) -> str:
     """The top-level key whose parser reads `place`: `models` for a place
     named by a test, whose entries sit under `models:`."""
@@ -398,6 +423,15 @@ KEPT_PLACES = [
 
 @pytest.mark.parametrize(("entry", "place"), KEPT_PLACES)
 def test_the_parsers_read_each_kept_spelling_where_the_list_says(entry, place):
+    if place == dbt_spelling.PROJECT:
+        # A key of `dbt_project.yml`, read through `DbtProject` (#48, ruling 8.7).
+        assert entry["spelling"] in BASE_PROJECT, f"the base project holds no {entry['spelling']!r}"
+        renamed_project = {f"x_{k}" if k == entry["spelling"] else k: v for k, v in BASE_PROJECT.items()}
+        assert _read_project(BASE_PROJECT) != _read_project(renamed_project), (
+            f"crosslink reads {entry['spelling']!r} in {place} no differently from a key it does not know"
+        )
+        assert callable(getattr(dbt, entry["read_by"], None) or getattr(dbt.DbtProject, entry["read_by"], None))
+        return
     top = _top(entry, place)
     text = {"sources": BASE_SOURCES, "semantic_models": BASE_SEMANTICS, "metrics": BASE_SEMANTICS}.get(top, BASE_DECLARATIONS)
     document = yaml.safe_load(text)
@@ -437,6 +471,11 @@ def schemas(published: dict[str, str]) -> dict[str, Any]:
 
 
 @pytest.fixture
+def project_schemas(published: dict[str, str]) -> dict[str, Any]:
+    return {pin["name"]: json.loads(published[pin["name"]]) for pin in REGISTRY["pins"] if pin["holds"] == "project_schema"}
+
+
+@pytest.fixture
 def definitions(published: dict[str, str]) -> dict[str, str]:
     return {pin["name"]: published[pin["name"]] for pin in REGISTRY["pins"] if pin["holds"] == "definition"}
 
@@ -450,6 +489,11 @@ def _definitions(texts: dict[str, str]) -> dict[str, list[str]]:
 
 def test_every_key_the_schemas_allow_where_a_kept_key_is_read_is_on_a_list(schemas):
     findings = dbt_spelling.read_side(REGISTRY, schemas)
+    assert findings == [], dbt_spelling.report(findings)
+
+
+def test_every_kept_key_of_dbt_project_yml_is_allowed_by_a_schema(project_schemas):
+    findings = dbt_spelling.project_side(REGISTRY, project_schemas)
     assert findings == [], dbt_spelling.report(findings)
 
 
@@ -488,6 +532,26 @@ def test_the_key_comparison_is_red_on_a_planted_schema(schemas, plant, expected)
     planted = copy.deepcopy(schemas)
     plant(planted)
     assert expected in dbt_spelling.read_side(REGISTRY, planted)
+
+
+def test_the_project_comparison_is_red_on_a_kept_key_no_schema_allows(project_schemas):
+    planted = copy.deepcopy(project_schemas)
+    for schema in planted.values():
+        for properties in _properties(schema, "$"):
+            properties.pop("model-paths", None)
+    assert dbt_spelling.project_side(REGISTRY, planted) == [
+        "dbt_project.yml: the kept key 'model-paths' is allowed by neither schema"
+    ]
+
+
+def test_the_project_comparison_does_not_compare_a_key_crosslink_does_not_read(project_schemas):
+    """One way (#48, ruling 8.7): a key a schema allows in `dbt_project.yml`
+    and crosslink does not read is on neither list, and is no finding."""
+
+    planted = copy.deepcopy(project_schemas)
+    _properties(planted["latest_project"], "$")[0]["x_planted"] = {"type": "string"}
+    assert "x_planted" in dbt_spelling.keys_at(planted["latest_project"], "$")
+    assert dbt_spelling.project_side(REGISTRY, planted) == []
 
 
 def _relationships(parameters: str) -> Callable[[dict[str, str]], None]:
