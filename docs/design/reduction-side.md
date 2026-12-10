@@ -138,47 +138,52 @@ covers lives there, once.
 
 ### The dbt format (`dbt.py`)
 
-`DbtProject` (l.104) is the second format. It takes `{relative path: text}`
-(l.116-122, backslashes
+`DbtProject` (l.105) is the second format. It takes `{relative path: text}`
+(l.117-123, backslashes
 normalised to forward slashes so a tree built on Windows reads identically);
-`from_directory` (l.232-282) is the only thing that touches a disk; a file
+`from_directory` (l.233-283) is the only thing that touches a disk; a file
 it cannot read, and one that a link resolves to outside the root, each
 become a walk note surfaced by `declarations()` rather than a raise or a
-read (l.251-263). It also stops at tier 2, with no `propose_edits`
-(l.104-112). The Dagster absence is structural; this one is provisional.
+read (l.252-264). It also stops at tier 2, with no `propose_edits`
+(l.105-113). The Dagster absence is structural; this one is provisional.
 
 Three decisions its module docstring states (l.19-42), described here by
 what the code does:
 
 - `ref()` and `source()` calls are matched by a regex over the SQL text
-  (`_REF_CALL` l.89-95, `_SOURCE_CALL` l.96-98); nothing renders Jinja, and nothing
+  (`_REF_CALL` l.90-95, `_SOURCE_CALL` l.96-99); nothing renders Jinja, and nothing
   imports dbt. A call inside a SQL comment matches; a Jinja comment
-  `{# ... #}` is stripped first (`_JINJA_COMMENT`, l.88, applied at l.401
-  and l.418). An expression the regex does not match adds no edge.
-- `freshness` is `NOT_APPLICABLE` (l.28-34, l.215).
+  `{# ... #}` is stripped first (`_JINJA_COMMENT`, l.89, applied at l.402
+  and l.423). An expression the regex does not match adds no edge.
+  Neither does a `ref()` with `v=` or `version=`, a model version, which is
+  noted instead (`_sql_refs`, l.429-447), as
+  [#48's ruling 3.1](https://github.com/catincloud-labs/crosslink/issues/48#issuecomment-7596913550)
+  rules.
+- `freshness` is `NOT_APPLICABLE` (l.28-34, l.216).
 - `read_by` is built from the `source()` calls found in the *kept* models'
-  files only (l.145-159, `_readers_by_table` l.413-421), and this format has no
+  files only (l.146-160, `_readers_by_table` l.418-426), and this format has no
   note for readers that do not exist (l.36-42).
 
-The walk in pieces: `_project_header` (l.286-319) reads `dbt_project.yml`
+The walk in pieces: `_project_header` (l.287-320) reads `dbt_project.yml`
 and falls back to the name `"unnamed"` and `("models",)` with a note on every
 failure shape (missing, unreadable, not a mapping, no name);
-`_normalized_model_paths` (l.435-508) reads `model-paths` for the router
+`_normalized_model_paths` (l.461-534) reads `model-paths` for the router
 and the disk walk alike. It drops `.` segments, and empty segments except a
 leading one, which makes the entry absolute, so `./models`, `models/` and
 `models/./staging` route as `models` and `models/staging` do; and it drops,
 noting each, an absolute entry, an entry with a `..` segment, and an entry
 left empty; `_route`
-(l.321-366) sorts files under the model paths into the parsers' channels **by
+(l.322-367) sorts files under the model paths into the parsers' channels **by
 top-level key**, so one schema file carrying `models:` beside `sources:`
 feeds two parsers, and a file declaring none of the four vocabularies is
-noted; `_models_from_sql` (l.368-411) turns each SQL file into a model,
-named by its stem, depending on its `ref()` targets, and layered by its
-first directory below the model path (`_layer_of`, l.424-432); on a
+noted; `_models_from_sql` (l.369-416) turns each SQL file into a model,
+named by its stem, depending on its `ref()` targets other than a model
+version, and layered by its
+first directory below the model path (`_layer_of`, l.450-458); on a
 **duplicate stem it keeps the first in path order with a note**
-(l.395-400).
+(l.396-401).
 
-One shape is surfaced twice, deliberately (l.161-194): a `source()` read no
+One shape is surfaced twice, deliberately (l.162-195): a `source()` read no
 declaration covers is a note *and* a lineage edge on the reading model by
 bare table name, because the SQL states the read and dropping it would hide
 the "graph reads something nothing declares" contradiction in exactly this
@@ -190,31 +195,51 @@ a `depends_on` entry, is the findings layer's stated test.
 Three functions, none of which raises on bad input (l.12-15): an unreadable
 or contradictory file is skipped, with a note. They read dbt's
 schema-test names, `unique`, `not_null` and `relationships` (l.5-10), and
-`unique_combination_of_columns` for a composite key (`_composite_key`, l.137
-and l.140).
+`unique_combination_of_columns` for a composite key, bare or as
+`dbt_utils.unique_combination_of_columns` (`_composite_keys`, l.271-273 and
+l.302).
+An entry's tests are read under `tests:` and `data_tests:` both
+(`_entry_tests`, l.180-198), a test named by `test_name:` is read
+(`_test_names`, l.131-162), and a test's inputs are read beside its name or
+under `arguments:` (`_test_arguments`, l.165-177). How each form of dbt's
+spelling is read is
+[#48's decision 3](https://github.com/catincloud-labs/crosslink/issues/48#issuecomment-7596713485).
+Two of its readings depart from dagster-dex's, and each is stated in the
+docstring of the code that reads it, as
+[#48's ruling 1.2](https://github.com/catincloud-labs/crosslink/issues/48#issuecomment-7596043774)
+rules: a composite under a prefix other than `dbt_utils.` is no key
+(`_composite_keys`, l.281-288), and a `source()` as a relationship's target
+is no join (`_relationship_target`, l.93-101).
 
-- `parse_declarations` (l.84-133): keys and joins. A
+- `parse_declarations` (l.201-245): keys and joins. A
   `unique_combination_of_columns` test on a model and a column's `unique` are two
-  statements of the same grain; when both appear **the composite wins, with a
-  note for the one dropped** (l.117-131). `relationships` becomes a `DeclaredJoin` whose
-  target is resolved by `_referenced_model` (l.47-62): `ref('x')`, the
+  tests dbt runs, and **both are read, with no note** (l.238-243). Every
+  composite a model declares is read, and a column's `unique` written more
+  than once, in one file or across files, is read once (`_unique_once`,
+  l.248-267). `relationships` becomes a `DeclaredJoin` whose
+  target is resolved by `_relationship_target` (l.76-110): `ref('x')` or the
   two-argument form (model second, the same reading `dbt.py`'s regex
-  applies), or a bare alphanumeric name; anything with punctuation is
-  refused with a note rather than half-parsed.
-- `parse_source_declarations` (l.195-261): keyed by the reading model. Two
+  applies). Anything else is refused with a note rather than half-parsed,
+  a bare name included, and the note names a model version or a `source()`
+  by its form (`_relationship_join` l.351-381, `_unread_target_form`
+  l.113-128).
+- `parse_source_declarations` (l.384-450): keyed by the reading model. Two
   models declaring one table yield **a single source that both read**
-  (l.207-211, and `_declare_tables` l.297-308); columns are unioned in first-seen order
+  (l.395-399, and `_declare_tables` l.486-497); columns are unioned in first-seen order
   because a narrower list is a narrower statement, not a contradiction. A
   file that parsed but declared no table is the failure worth naming
-  (l.248-255): it reads as "this model has no external reads", a claim
+  (l.437-444): it reads as "this model has no external reads", a claim
   indistinguishable from having no file. The result is sorted by
   `source_sort_key`, never the raw identity triple, because the triple holds
-  `str | None` and sorting it is a `TypeError` on valid input (l.257-261).
-- `parse_semantics` (l.312-342): semantic models and metrics, each carrying
-  a `definition_sha` over a sorted re-dump of its entry (l.383, l.398). The
-  duplicate rule is stated here (l.317-322) and carried by `_converge`
-  (l.355-369): a repeat with identical content collapses, and with different
+  `str | None` and sorting it is a `TypeError` on valid input (l.446-450).
+- `parse_semantics` (l.501-538): semantic models and metrics, each carrying
+  a `definition_sha` over a sorted re-dump of its entry (l.579, l.594). The
+  duplicate rule is stated here (l.506-511) and carried by `_converge`
+  (l.551-565): a repeat with identical content collapses, and with different
   content **the first is kept and the others are noted**.
+- A file in dbt's newer semantic-layer spelling gets one note naming it,
+  from `parse_declarations` (l.228) and `parse_semantics` (l.533) alike
+  (`_newer_spelling_note`, l.635-650); what is read from it does not change.
 
 ### The construction question (`context.py`)
 

@@ -11,6 +11,85 @@ from, with the date it was read and what it was read against. This lead is
 living; the entries below it are the record: read each as of when it was
 written.
 
+## `docs/design/reduction-side.md`, *The parsers (`declarations.py`)*
+
+Read 2026-12-10 against `src/crosslink/declarations.py` at the change that
+reads the forms of dbt's spelling as #48's decision 3 rules (part of #49),
+from `main` at `9fce3bc`. With that change a composite and a column's
+`unique` on one model are both read, with no note, a relationship's bare
+`to:` is no join, and `_composite_key` became `_composite_keys`. The
+composite sentence was rewritten to say so, and every line citation into the
+module, which the change moves, was rewritten to the line it names. Two
+citations were already off by one at `9fce3bc`: `_composite_key` was defined
+at l.136, and the paragraph on two models declaring one table ran
+l.206-210. The passages read:
+
+> and `unique_combination_of_columns` for a composite key (`_composite_key`, l.137 and l.140).
+
+and
+
+> - `parse_declarations` (l.84-133): keys and joins. A `unique_combination_of_columns` test on a model and a column's `unique` are two statements of the same grain; when both appear **the composite wins, with a note for the one dropped** (l.117-131). `relationships` becomes a `DeclaredJoin` whose target is resolved by `_referenced_model` (l.47-62): `ref('x')`, the two-argument form (model second, the same reading `dbt.py`'s regex applies), or a bare alphanumeric name; anything with punctuation is refused with a note rather than half-parsed.
+
+and
+
+> - `parse_source_declarations` (l.195-261): keyed by the reading model. Two models declaring one table yield **a single source that both read** (l.207-211, and `_declare_tables` l.297-308);
+
+and
+
+> A file that parsed but declared no table is the failure worth naming (l.248-255):
+
+and
+
+> because the triple holds `str | None` and sorting it is a `TypeError` on valid input (l.257-261).
+
+and
+
+> - `parse_semantics` (l.312-342): semantic models and metrics, each carrying a `definition_sha` over a sorted re-dump of its entry (l.383, l.398). The duplicate rule is stated here (l.317-322) and carried by `_converge` (l.355-369):
+
+## `docs/design/reduction-side.md`, *The dbt format (`dbt.py`)*, the SQL bullet, the walk paragraph and the line citations
+
+Read 2026-12-10 against `src/crosslink/dbt.py` at the same change, which
+reads a `ref()` with `v=` or `version=` in SQL as no dependency, with a note
+(#48, ruling 3.1). It adds a line to the comment above `_REF_CALL`, and a
+helper, `_sql_refs`, above `_layer_of`, so every line below the comment
+moved. The SQL bullet and the walk paragraph were rewritten to say that a
+model version adds no dependency, and every line citation into the module
+was rewritten to the line it names. The citation of `_REF_CALL` and
+`_SOURCE_CALL` was already off by one at `9fce3bc`, where they ran l.89-94
+and l.95-98. The passages read:
+
+> `DbtProject` (l.104) is the second format. It takes `{relative path: text}` (l.116-122, backslashes normalised to forward slashes so a tree built on Windows reads identically); `from_directory` (l.232-282) is the only thing that touches a disk;
+
+and
+
+> become a walk note surfaced by `declarations()` rather than a raise or a read (l.251-263). It also stops at tier 2, with no `propose_edits` (l.104-112).
+
+and
+
+> - `ref()` and `source()` calls are matched by a regex over the SQL text (`_REF_CALL` l.89-95, `_SOURCE_CALL` l.96-98); nothing renders Jinja, and nothing imports dbt. A call inside a SQL comment matches; a Jinja comment `{# ... #}` is stripped first (`_JINJA_COMMENT`, l.88, applied at l.401 and l.418). An expression the regex does not match adds no edge.
+> - `freshness` is `NOT_APPLICABLE` (l.28-34, l.215).
+> - `read_by` is built from the `source()` calls found in the *kept* models' files only (l.145-159, `_readers_by_table` l.413-421),
+
+and
+
+> The walk in pieces: `_project_header` (l.286-319) reads `dbt_project.yml`
+
+and
+
+> `_normalized_model_paths` (l.435-508) reads `model-paths` for the router
+
+and
+
+> `_route` (l.321-366) sorts files under the model paths into the parsers' channels
+
+and
+
+> `_models_from_sql` (l.368-411) turns each SQL file into a model, named by its stem, depending on its `ref()` targets, and layered by its first directory below the model path (`_layer_of`, l.424-432); on a **duplicate stem it keeps the first in path order with a note** (l.395-400).
+
+and
+
+> One shape is surfaced twice, deliberately (l.161-194):
+
 ## `AGENTS.md`, *Merging, the cold review and the record*, two sentences
 
 Read 2026-12-02 against `main` at `64d9732` and the owner's ruling that a
