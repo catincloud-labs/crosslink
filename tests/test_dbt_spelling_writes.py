@@ -227,3 +227,12 @@ def test_an_exemption_listing_what_nothing_written_needs_is_red(found, field, va
     exempt = copy.deepcopy(EXEMPT)
     exempt[1][field].append(value)
     assert dbt_spelling.unused(found, exempt) == [f"exempt[1] lists the {what} {value!r}, and no refusal it covers has it"]
+
+
+def test_an_exemption_covering_nothing_is_red(found):
+    """An entry whose `writes` is empty lists no value `unused` could find
+    unneeded, and covers nothing: the entry itself is the finding."""
+
+    exempt = copy.deepcopy(EXEMPT)
+    exempt[1]["writes"] = []
+    assert "exempt[1] covers no refusal of what is written" in dbt_spelling.unused(found, exempt)

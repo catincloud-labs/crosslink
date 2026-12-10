@@ -82,8 +82,6 @@ REQUIRED: dict[str, dict[str, type]] = {
 }
 #: The fields an entry may carry beside those.
 OPTIONAL: dict[str, dict[str, type]] = {"pins": {"member": str}, "kept": {}, "ignored": {}, "exempt": {}}
-#: The fields that hold a list of strings, each of which must hold one.
-LISTS = ("places", "writes", "properties")
 #: The fixed set of values each field that classifies takes. The file's
 #: header says what each `kind` means.
 CLASSIFYING = {
@@ -109,12 +107,11 @@ def _entry_errors(section: str, index: int, entry: Any) -> list[str]:
             errors.append(f"{where}.{field} is not a {types[field].__name__}")
         if (section, field) in CLASSIFYING and value not in CLASSIFYING[(section, field)]:
             errors.append(f"{where}.{field} is {value!r}, outside {sorted(CLASSIFYING[(section, field)])}")
-    for field in LISTS:
-        values = entry.get(field)
-        if isinstance(values, list) and not all(isinstance(value, str) for value in values):
-            errors.append(f"{where}.{field} holds something other than a string")
-        if values == []:
-            errors.append(f"{where}.{field} is empty, so nothing would hold the entry")
+    places = entry.get("places")
+    if isinstance(places, list) and not all(isinstance(place, str) for place in places):
+        errors.append(f"{where}.places holds something other than a string")
+    if places == []:
+        errors.append(f"{where}.places is empty, so nothing would hold the entry")
     return errors
 
 

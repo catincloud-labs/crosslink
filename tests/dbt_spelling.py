@@ -564,13 +564,16 @@ def unexempted(found: Iterable[Refusal], exempt: Sequence[Mapping[str, Any]]) ->
 
 
 def unused(found: Iterable[Refusal], exempt: Sequence[Mapping[str, Any]]) -> list[str]:
-    """Each write, place and property an exemption lists and no refusal it
-    covers has, as a finding: an exemption is held to what is written."""
+    """Each exemption that covers no refusal, and each write, place and
+    property an exemption lists and no refusal it covers has, as a finding:
+    an exemption is held to what is written."""
 
     refused = list(found)
     findings: list[str] = []
     for index, entry in enumerate(exempt):
         covered = [refusal for refusal in refused if _covers(entry, refusal)]
+        if not covered:
+            findings.append(f"exempt[{index}] covers no refusal of what is written")
         used = {
             ("writes", "the write"): {refusal.write for refusal in covered},
             ("places", "the place"): {refusal.place for refusal in covered},
