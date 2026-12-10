@@ -359,6 +359,47 @@ FORMS = [
         },
         [("a", "b"), ("a",)], [], [], id="E1-unique-on-the-composites-first-column",
     ),
+    # Ruling 3.2: a composite written identically twice is one key. Ruling
+    # 3.3: only then, and never with a column's `unique`; the last three
+    # rows read as one key in dagster-dex v1.5.0, the departure.
+    pytest.param(
+        {"f": _model_tests("{unique_combination_of_columns: %s}, {unique_combination_of_columns: %s}" % (_AB, _AB))},
+        [("a", "b")], [], [], id="3.2-a-composite-twice-in-one-file",
+    ),
+    pytest.param(
+        {
+            "f1": _model_tests("{unique_combination_of_columns: %s}" % _AB),
+            "f2": _model_tests("{unique_combination_of_columns: %s}" % _AB),
+        },
+        [("a", "b")], [], [], id="3.2-a-composite-in-each-of-two-files",
+    ),
+    pytest.param(
+        {
+            "f": _model_tests(
+                "{unique_combination_of_columns: %s}, "
+                "{unique_combination_of_columns: {combination_of_columns: [b, a]}}" % _AB
+            )
+        },
+        [("a", "b"), ("b", "a")], [], [], id="3.3-columns-in-another-order",
+    ),
+    pytest.param(
+        {
+            "f": _model_tests(
+                "{unique_combination_of_columns: %s}, "
+                "{unique_combination_of_columns: {combination_of_columns: [A, b]}}" % _AB
+            )
+        },
+        [("a", "b"), ("A", "b")], [], [], id="3.3-columns-in-another-case",
+    ),
+    pytest.param(
+        {
+            "f": _model_tests(
+                "{unique_combination_of_columns: {combination_of_columns: [a]}}",
+                extra=", columns: [{name: a, tests: [unique]}]",
+            )
+        },
+        [("a",), ("a",)], [], [], id="3.3-a-one-column-composite-beside-a-unique",
+    ),
     pytest.param(
         {"f": _column_tests("{relationships: {to: \"ref('dim', v=2)\", field: d}}")},
         [], [], [_VERSION_NOTE], id="E2",

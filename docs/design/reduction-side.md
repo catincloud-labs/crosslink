@@ -197,49 +197,53 @@ or contradictory file is skipped, with a note. They read dbt's
 schema-test names, `unique`, `not_null` and `relationships` (l.5-10), and
 `unique_combination_of_columns` for a composite key, bare or as
 `dbt_utils.unique_combination_of_columns` (`_COMPOSITE_TEST` and
-`_COMPOSITE_NAMES` l.271-273, read by `_composite_keys` at l.302).
+`_COMPOSITE_NAMES` l.277-279, read by `_composite_keys` at l.308).
 An entry's tests are read under `tests:` and `data_tests:` both
 (`_entry_tests`, l.180-198), a test named by `test_name:` is read
 (`_test_names`, l.131-162), and a test's inputs are read beside its name or
 under `arguments:` (`_test_arguments`, l.165-177). How each form of dbt's
 spelling is read is
 [#48's decision 3](https://github.com/catincloud-labs/crosslink/issues/48#issuecomment-7596713485).
-Two of its readings depart from dagster-dex's, and each is stated in the
+Three of its readings depart from dagster-dex's, and each is stated in the
 docstring of the code that reads it, as
 [#48's ruling 1.2](https://github.com/catincloud-labs/crosslink/issues/48#issuecomment-7596043774)
 rules: a composite under a prefix other than `dbt_utils.` is no key
-(`_composite_keys`, l.281-288), and a `source()` as a relationship's target
-is no join (`_relationship_target`, l.93-101).
+(`_composite_keys`, l.287-294), a `source()` as a relationship's target
+is no join (`_relationship_target`, l.93-101), and two keys are one only
+when written identically
+(`_once`, l.262-270, [#48's ruling 3.3](https://github.com/catincloud-labs/crosslink/issues/48#issuecomment-7600852469)).
 
-- `parse_declarations` (l.201-245): keys and joins. A
+- `parse_declarations` (l.201-246): keys and joins. A
   `unique_combination_of_columns` test on a model and a column's `unique` are two
-  tests dbt runs, and **both are read, with no note** (l.238-243). Every
-  composite a model declares is read, and a column's `unique` written more
-  than once, in one file or across files, is read once (`_unique_once`,
-  l.248-267). `relationships` becomes a `DeclaredJoin` whose
+  tests dbt runs, and **both are read, with no note** (l.238-244). Every
+  composite a model declares is read. A key written identically more than
+  once, in one file or across files, is read once, and two keys are one
+  only when they are the same model, the same columns in the same order
+  and case, and the same source, so a composite is never one key with a
+  column's `unique` (`_once`, l.249-273). `relationships` becomes a `DeclaredJoin` whose
   target is resolved by `_relationship_target` (l.76-110): `ref('x')` or the
   two-argument form (model second, the same reading `dbt.py`'s regex
   applies). Anything else is refused with a note rather than half-parsed,
   a bare name included, and the note names a model version or a `source()`
-  by its form (`_relationship_join` l.351-381, `_unread_target_form`
+  by its form (`_relationship_join` l.357-387, `_unread_target_form`
   l.113-128).
-- `parse_source_declarations` (l.384-450): keyed by the reading model. Two
+- `parse_source_declarations` (l.390-456): keyed by the reading model. Two
   models declaring one table yield **a single source that both read**
-  (l.395-399, and `_declare_tables` l.486-497); columns are unioned in first-seen order
+  (l.401-405, and `_declare_tables` l.492-503); columns are unioned in first-seen order
   because a narrower list is a narrower statement, not a contradiction. A
   file that parsed but declared no table is the failure worth naming
-  (l.437-444): it reads as "this model has no external reads", a claim
+  (l.443-450): it reads as "this model has no external reads", a claim
   indistinguishable from having no file. The result is sorted by
   `source_sort_key`, never the raw identity triple, because the triple holds
-  `str | None` and sorting it is a `TypeError` on valid input (l.446-450).
-- `parse_semantics` (l.501-538): semantic models and metrics, each carrying
-  a `definition_sha` over a sorted re-dump of its entry (l.579, l.594). The
-  duplicate rule is stated here (l.506-511) and carried by `_converge`
-  (l.551-565): a repeat with identical content collapses, and with different
+  `str | None` and sorting it is a `TypeError` on valid input (l.452-456).
+- `parse_semantics` (l.507-544): semantic models and metrics, each carrying
+  a `definition_sha` over a sorted re-dump of its entry (l.585, l.600). The
+  duplicate rule is stated here (l.512-517) and carried by `_converge`
+  (l.557-571): a repeat with identical content collapses, and with different
   content **the first is kept and the others are noted**.
 - A file in dbt's newer semantic-layer spelling gets one note naming it
   from each parser that reads it, `parse_declarations` (l.228) and
-  `parse_semantics` (l.533) (`_newer_spelling_note`, l.635-650), so the dbt
+  `parse_semantics` (l.539) (`_newer_spelling_note`, l.641-656), so the dbt
   format, which routes a file holding `models:` and `metrics:` to both,
   notes such a file twice. What is read from it does not change.
 

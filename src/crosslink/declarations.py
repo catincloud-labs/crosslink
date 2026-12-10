@@ -238,33 +238,39 @@ def parse_declarations(
             # A model-level combination and a column-level `unique` are two
             # tests dbt runs, so both are read, with no note: there is no
             # conflict to disclose (#48, decision 3, E1). A model declaring
-            # two combinations keeps both (D4).
+            # two different combinations keeps both (D4); `_once` reads one
+            # written identically twice as one key.
             keys.extend(_composite_keys(model, entry, notes))
             keys.extend(_single_column_keys(model, entry, joins, notes))
 
-    return _unique_once(keys), joins, notes
+    return _once(keys), joins, notes
 
 
-def _unique_once(keys: list[DeclaredKey]) -> list[DeclaredKey]:
-    """``keys`` with a column's ``unique`` read once per model and column, the
-    first kept, in order (#48, decision 3, D5 and D7).
+def _once(keys: list[DeclaredKey]) -> list[DeclaredKey]:
+    """``keys`` with each key written identically more than once read once,
+    the first kept, in order.
 
     **One claim, however often it is written:** twice in one list, under
     both spellings, or in a second entry or file declaring the model. A
-    composite is kept as it is read: decision 3 rules no de-duplication of
-    one.
+    column's ``unique`` (#48, decision 3, D5 and D7) and a composite written
+    identically (#48, ruling 3.2) are each read once. Two keys are one claim
+    only when they are equal as :class:`~.model.DeclaredKey` compares them:
+    the same model, the same columns in the same order and case, and the
+    same source, so a composite is never one claim with a column's
+    ``unique`` (#48, ruling 3.3).
+
+    **Where that departs from dagster-dex** (#48, ruling 3.3, under ruling
+    1.2): dagster-dex v1.5.0 compares a composite's columns without order or
+    case, to match another package's reader, a reason that is not precedent
+    here (#48, ruling 1.1), and does not compare a key's source. So
+    ``[a, b]`` then ``[b, a]``, ``[a, b]`` then ``[A, b]``, and a one-column
+    composite ``[a]`` beside a column's ``unique`` on ``a``, each read as one
+    key there and as two here. ``DeclaredKey`` keeps a composite's columns
+    in the order they were written, as the author's statement of the key.
+    ``tests/test_project.py`` holds each difference.
     """
 
-    seen: set[tuple[str, str]] = set()
-    kept: list[DeclaredKey] = []
-    for key in keys:
-        if key.source == "unique":
-            identity = (key.model, key.columns[0])
-            if identity in seen:
-                continue
-            seen.add(identity)
-        kept.append(key)
-    return kept
+    return list(dict.fromkeys(keys))
 
 
 #: The test that declares a model-level composite grain.
