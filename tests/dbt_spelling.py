@@ -488,7 +488,14 @@ def _leaves(error: ValidationError) -> Iterator[ValidationError]:
 
 
 def _names_of(leaf: ValidationError) -> set[tuple[str, str]]:
-    """The properties one innermost error names, read from the instance."""
+    """The properties one innermost error names, read from the instance.
+
+    An `additionalProperties` error names each key of the instance its
+    schema's `properties` does not name. A key a `patternProperties` beside
+    it allows is named too: neither pinned schema has such a pair at a place
+    a builder writes, and a name too many only leaves the refusal covered by
+    no exemption, so it reads red rather than hiding.
+    """
 
     instance = leaf.instance if isinstance(leaf.instance, dict) else {}
     if leaf.validator == "required":
@@ -496,12 +503,7 @@ def _names_of(leaf: ValidationError) -> set[tuple[str, str]]:
     if leaf.validator == "additionalProperties":
         schema = leaf.schema if isinstance(leaf.schema, dict) else {}
         properties = schema.get("properties", {})
-        patterns = list(schema.get("patternProperties", {}))
-        return {
-            ("unexpected", str(name))
-            for name in instance
-            if name not in properties and not any(re.search(pattern, str(name)) for pattern in patterns)
-        }
+        return {("unexpected", str(name)) for name in instance if name not in properties}
     return set()
 
 
