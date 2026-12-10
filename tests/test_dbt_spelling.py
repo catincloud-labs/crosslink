@@ -145,11 +145,14 @@ def _planted(change: Callable[[dict[str, Any]], Any]) -> dict[str, Any]:
     ("change", "expected"),
     [
         pytest.param(lambda d: d.update(exempt=[]), "the file's top level is not exactly", id="an unknown section"),
+        pytest.param(lambda d: d.update(kept={}), "kept is not a list", id="a section that is not a list"),
+        pytest.param(lambda d: d["kept"].append("models"), "is not a mapping", id="an entry that is not a mapping"),
         pytest.param(lambda d: d["ignored"][0].pop("reason"), "ignored[0] lacks 'reason'", id="a missing field"),
         pytest.param(lambda d: d["kept"][0].update(read=1), "kept[0] has the unknown field 'read'", id="an unknown field"),
         pytest.param(lambda d: d["pins"][0].update(revision=1.5), "pins[0].revision is not a str", id="a field of the wrong type"),
         pytest.param(lambda d: d["kept"][0].update(kind="keys"), "kept[0].kind is 'keys', outside", id="a value outside its set"),
         pytest.param(lambda d: d["kept"][0].update(places=[]), "kept[0].places is empty", id="an entry with no place"),
+        pytest.param(lambda d: d["kept"][0].update(places=[1]), "kept[0].places holds something other than a string", id="a place that is not a string"),
         pytest.param(
             lambda d: d["ignored"].append({"spelling": "columns", "kind": "key", "places": ["$.models[]"], "reason": "x"}),
             "'columns' at $.models[] is listed 2 times", id="a spelling on both lists",
@@ -633,7 +636,18 @@ def test_the_readme_case_is_red_on_a_planted_spelling(item, expected):
     assert unread(named_spellings(_with_item(item)), REGISTRY) == expected
 
 
-def test_the_readme_case_refuses_a_readme_without_the_section():
-    readme = README.read_text(encoding="utf-8").replace(f"{SECTION}\n", "## Another heading\n")
-    with pytest.raises(SectionNotFound, match="found it 0 times"):
+@pytest.mark.parametrize(
+    ("readme", "expected"),
+    [
+        pytest.param("## Another heading\n\n- `models:`\n", "found it 0 times", id="no section"),
+        pytest.param(f"{SECTION}\n\n- `models:`\n\n{SECTION}\n\n- `models:`\n", "found it 2 times", id="the section twice"),
+        pytest.param(f"{SECTION}\n\nA paragraph naming `models:`.\n", "holds no list", id="a section with no list"),
+        pytest.param(f"{SECTION}\n\n- **Calls.** `ref()` and `v=`.\n", "names no spelling", id="a list naming no spelling"),
+    ],
+)
+def test_the_readme_case_refuses_a_section_it_cannot_read(readme, expected):
+    """A case that found nothing to hold would pass, which reads the same as
+    a README that agrees with the kept list, so each is a refusal."""
+
+    with pytest.raises(SectionNotFound, match=expected):
         named_spellings(readme)
