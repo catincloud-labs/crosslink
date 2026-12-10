@@ -67,7 +67,13 @@ conformance = ["pytest>=8.4"]
 # `CONTRIBUTING.md` run it by. The suite needs what the contract needs and
 # nothing more, so this is the extra above by reference and the pytest floor
 # is written once. A dependency only the suite needs is added here.
-test = ["catincloud-crosslink[conformance]"]
+#
+# `jsonschema` is one: it validates what the builders of
+# `crosslink.conformance` write against dbt's published schemas
+# (`tests/test_dbt_spelling_writes.py`; #48, rulings 4.2 and 8.2). A floor,
+# resolved in `uv.lock` as pytest is, and no pin (#48, ruling 10.2). 4.0.0 is
+# the oldest release that check was run at, on 3.12 and on 3.13.
+test = ["catincloud-crosslink[conformance]", "jsonschema>=4.0"]
 # The model-backed proposer's SDK, and nothing else's: `crosslink.generate`
 # imports it lazily, on the one path that constructs a client, so the core -
 # suite included - runs with nothing model-side installed. An extra rather
