@@ -613,6 +613,21 @@ def test_a_fetch_that_fails_raises_fetch_failed_naming_the_pin(monkeypatch):
         dbt_spelling.pinned([pin])
 
 
+@pytest.mark.parametrize(
+    ("name", "data"),
+    [
+        pytest.param("latest", b"<html>", id="a schema that is not JSON"),
+        pytest.param("dbt-adapters", b"PK\x05\x06" + b"\x00" * 18, id="an archive without its member"),
+    ],
+)
+def test_a_file_that_arrives_and_cannot_be_read_raises_fetch_failed(name, data):
+    """A file that arrived, and is not what its pin says it holds, fails as a
+    fetch does, naming the pin, rather than as whatever reads it next."""
+
+    with pytest.raises(dbt_spelling.FetchFailed, match=f"^pin '{name}': "):
+        dbt_spelling.member_text(_pin(name), data)
+
+
 # --- The README's section, held to the kept list (#48, ruling 8.6) ------------------
 
 #: The heading of the section ruling 2.7 asks for, written by #50.
