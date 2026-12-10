@@ -3,8 +3,8 @@
 The defect is the stranger's own and ships nowhere in the package: a correct
 format whose declared keys keep only their first column. A truncated key
 still looks like a declared grain, so nothing raises and no note is owed. The
-contract must fail it on the one arm that reads a composite key whole, and
-nowhere else.
+contract must fail it on the arms that read a composite key whole, whichever
+spelling declares it, and nowhere else.
 """
 
 from __future__ import annotations

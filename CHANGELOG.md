@@ -11,6 +11,85 @@ from, with the date it was read and what it was read against. This lead is
 living; the entries below it are the record: read each as of when it was
 written.
 
+## `README.md`, *What it offers, and what it does not*
+
+Read 2026-12-10 against `src/crosslink/conformance_calibration.py` at the
+change that gives the contract cases for dbt's current test spelling and
+adds a calibration format for each defect they refuse (part of #51), from
+`main` at `98d1da9`. The module shipped three formats there, and ships five
+with that change. The sentence was rewritten without a count. It read:
+
+> The calibration is evidence about the contract, not about your format: it shows the contract refusing three formats that are wrong on purpose.
+
+## `docs/design/reduction-side.md`, *The seam, and the contract that checks it*, its line citations and the stand-in formats
+
+Read 2026-12-10 against `src/crosslink/conformance.py` and
+`src/crosslink/conformance_calibration.py` at the same change. It gives the
+three key and join builders keyword-only arguments, adds two helpers below
+them and four arms to the tier-1 contract, and adds two stand-in formats.
+Every line citation into `conformance.py` below its docstring moved, the arm
+table gained a row for each pair of new arms, and the sentence naming the
+stand-in formats named three and was rewritten to name five. The passages
+read:
+
+> Subclass `FingerprintedProjectContract` and implement `make_project(declarations, semantics, sources)` (l.198-209); every arm runs.
+
+and
+
+> | arm (tier 1, `ProjectSourceContract`, l.189-393) | the failure it exists for |
+
+and
+
+> | `test_a_malformed_source_declaration_never_raises_and_is_explained` | the same on the *other* parser, tested on its own (l.247-249) |
+
+and
+
+> | `test_a_single_column_key_is_read` | a one-column key not read, or read as anything but its one column (l.259-264) |
+
+and
+
+> | `test_a_composite_key_keeps_every_column_and_their_order` | a truncated key; the fixture has four columns, so a format that special-cases pairs fails it (l.90-95) |
+
+and
+
+> | `test_a_declared_join_carries_both_sides` | a declared join read with a side or its columns missing (l.279-286) |
+
+and
+
+> | `test_a_dangling_join_side_is_agreed_by_notes_and_findings` | the notes and `findings` disagreeing about one snapshot - the tripwire for `absent_join_sides` (l.288-300) |
+
+and
+
+> | `test_semantic_models_and_metrics_are_read` | semantic models and metrics declared and not read (l.302-307) |
+
+and
+
+> | `test_an_external_source_is_read_and_attributed_to_its_reader` | a source read without its system, schema, table, columns or the model that reads it (l.311-321) |
+
+and
+
+> | `test_the_declared_channel_is_not_vacuous` | the builders producing nothing while every arm above still passes (l.375-387) |
+
+and
+
+> | arm (tier 2, `FingerprintedProjectContract`, l.396-452) | the failure it exists for |
+
+and
+
+> | `test_repointing_a_source_to_another_schema_is_drift` | a hash over only the table's name, which misses a dataset swap (l.442-444) |
+
+and
+
+> The negative arm ships beside the contract: `conformance_calibration.py` holds stand-in formats that refuse malformed input, swallow it silently, or fingerprint unstably, each wrapping a real `DagsterProject`, and `tests/test_conformance_calibration.py` asserts that each fails the *named* arms and no others, as `write-path.md` describes ("The seam the path hangs off").
+
+## `docs/design/write-path.md`, *The seam the path hangs off*, the stand-in formats
+
+Read 2026-12-10 against `src/crosslink/conformance_calibration.py` at the
+same change, which adds two stand-in formats. The sentence named three and
+was rewritten to name five. It read:
+
+> Its stand-in formats, which refuse malformed input, swallow it silently, or fingerprint unstably, ship beside the contract in `conformance_calibration.py`, and `tests/test_conformance_calibration.py` asserts that each fails the *named* arms and no others.
+
 ## `docs/design/reduction-side.md`, *The parsers (`declarations.py`)*
 
 Read 2026-12-10 against `src/crosslink/declarations.py` at the change that

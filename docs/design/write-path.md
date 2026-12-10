@@ -183,8 +183,9 @@ format"). The behavioural half of each tier is enforced by the conformance
 classes in `conformance.py` - `ProjectSourceContract` for tier 1,
 `FingerprintedProjectContract` adding tier 2 - and the conformance
 calibration holds the negative arm. Its stand-in formats, which refuse
-malformed input, swallow it silently, or fingerprint unstably, ship beside
-the contract in `conformance_calibration.py`, and
+malformed input, swallow it silently, fingerprint unstably, read no tests
+under `data_tests:`, or read no test's inputs under `arguments:`, ship
+beside the contract in `conformance_calibration.py`, and
 `tests/test_conformance_calibration.py` asserts that each fails the *named*
 arms and no others.
 

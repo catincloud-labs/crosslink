@@ -8,7 +8,7 @@ suite's name. A negative that is a bad *input* does not answer it: something
 has to build a bad *format* and watch the contract refuse it, because a
 control observed only to pass has not been shown to be a control.
 
-Three deliberately non-conforming formats ship in the package, in
+The deliberately non-conforming formats ship in the package, in
 ``crosslink.conformance_calibration``, each a thin wrapper around a real
 ``DagsterProject`` so each is wrong in **exactly one way** - a subject wrong
 in two ways proves only that the suite catches one of them. This file wires
@@ -41,6 +41,8 @@ from crosslink.conformance import (
     ProjectSourceContract,
 )
 from crosslink.conformance_calibration import (
+    AFormatThatReadsInputsOnlyBesideTheName,
+    AFormatThatReadsOnlyTests,
     AFormatThatRefusesMalformedInput,
     AFormatThatSwallowsSilently,
     AFormatWithAnUnstableFingerprint,
@@ -66,6 +68,16 @@ class _SilentConformance(ProjectSourceContract):
 class _UnstableConformance(FingerprintedProjectContract):
     def make_project(self, declarations, semantics, sources):
         return AFormatWithAnUnstableFingerprint(declarations, semantics, sources)
+
+
+class _TestsOnlyConformance(ProjectSourceContract):
+    def make_project(self, declarations, semantics, sources):
+        return AFormatThatReadsOnlyTests(declarations, semantics, sources)
+
+
+class _InputsBesideTheNameConformance(ProjectSourceContract):
+    def make_project(self, declarations, semantics, sources):
+        return AFormatThatReadsInputsOnlyBesideTheName(declarations, semantics, sources)
 
 
 class _RealConformance(FingerprintedProjectContract):
@@ -121,6 +133,33 @@ class TestTheSuiteGoesRedAgainstWrongFormats:
         assert reds(observed_outcomes(_UnstableConformance())) == expected
         assert dict(AFormatWithAnUnstableFingerprint.expected_reds) == expected
 
+    def test_a_tests_only_format_fails_exactly_the_data_tests_arms(self):
+        """A format that never reads ``data_tests:`` reads a key listed there
+        as no key, on a column and on a model, and reads every other arm as
+        the core does: every other builder writes ``tests:``."""
+
+        expected = {
+            "test_a_key_listed_under_a_columns_data_tests_is_read": "AssertionError",
+            "test_a_composite_key_listed_under_a_models_data_tests_is_read": "AssertionError",
+        }
+
+        assert reds(observed_outcomes(_TestsOnlyConformance())) == expected
+        assert dict(AFormatThatReadsOnlyTests.expected_reds) == expected
+
+    def test_a_format_reading_inputs_beside_the_name_fails_exactly_the_arguments_arms(self):
+        """A format that never reads ``arguments:`` finds no columns for a
+        composite and no target for a relationship written the current way,
+        and reads every other arm as the core does: every other builder
+        writes a test's inputs beside its name."""
+
+        expected = {
+            "test_a_composite_key_with_its_columns_under_arguments_is_read": "AssertionError",
+            "test_a_join_with_its_inputs_under_arguments_is_read": "AssertionError",
+        }
+
+        assert reds(observed_outcomes(_InputsBesideTheNameConformance())) == expected
+        assert dict(AFormatThatReadsInputsOnlyBesideTheName.expected_reds) == expected
+
     def test_the_conforming_core_stays_green_on_every_arm(self):
         """The control's control, in the same file: the real reduction passes
         every arm the wrong formats fail, through the same runner - so a
@@ -130,4 +169,4 @@ class TestTheSuiteGoesRedAgainstWrongFormats:
 
         outcomes = observed_outcomes(_RealConformance())
         assert reds(outcomes) == {}
-        assert len(outcomes) >= 23
+        assert len(outcomes) >= 27

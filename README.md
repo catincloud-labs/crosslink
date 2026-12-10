@@ -32,9 +32,10 @@ Three things: the package; the contract a project format is judged by,
 `tests/`.
 
 The calibration is evidence about the contract, not about your format: it
-shows the contract refusing three formats that are wrong on purpose. A format
-conforms only when the contract has judged that format. Where this README and
-the contract disagree, the contract and its calibration are right.
+shows the contract refusing formats that are wrong on purpose, each in exactly
+one way. A format conforms only when the contract has judged that format.
+Where this README and the contract disagree, the contract and its
+calibration are right.
 
 No guarantee and no support are promised. The write path ships as a mechanism,
 and nothing here says what it will do against a repository of yours.
