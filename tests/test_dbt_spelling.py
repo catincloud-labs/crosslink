@@ -493,6 +493,12 @@ def test_every_key_the_schemas_allow_where_a_kept_key_is_read_is_on_a_list(schem
 
 
 def test_every_kept_key_of_dbt_project_yml_is_allowed_by_a_schema(project_schemas):
+    """Quiet, one way (#48, ruling 8.7): the pinned schemas allow keys of
+    `dbt_project.yml` that crosslink does not read, and none is a finding."""
+
+    allowed = set().union(*(dbt_spelling.keys_at(schema, "$") for schema in project_schemas.values()))
+    kept = {entry["spelling"] for entry in REGISTRY["kept"] if dbt_spelling.PROJECT in entry["places"]}
+    assert allowed - kept, "the schemas allow no key crosslink does not read, so this shows nothing of the one way"
     findings = dbt_spelling.project_side(REGISTRY, project_schemas)
     assert findings == [], dbt_spelling.report(findings)
 
@@ -542,16 +548,6 @@ def test_the_project_comparison_is_red_on_a_kept_key_no_schema_allows(project_sc
     assert dbt_spelling.project_side(REGISTRY, planted) == [
         "dbt_project.yml: the kept key 'model-paths' is allowed by neither schema"
     ]
-
-
-def test_the_project_comparison_does_not_compare_a_key_crosslink_does_not_read(project_schemas):
-    """One way (#48, ruling 8.7): a key a schema allows in `dbt_project.yml`
-    and crosslink does not read is on neither list, and is no finding."""
-
-    planted = copy.deepcopy(project_schemas)
-    _properties(planted["latest_project"], "$")[0]["x_planted"] = {"type": "string"}
-    assert "x_planted" in dbt_spelling.keys_at(planted["latest_project"], "$")
-    assert dbt_spelling.project_side(REGISTRY, planted) == []
 
 
 def _relationships(parameters: str) -> Callable[[dict[str, str]], None]:
@@ -633,11 +629,17 @@ def test_a_file_that_arrives_and_cannot_be_read_raises_fetch_failed(name, data):
 #: The heading of the section ruling 2.7 asks for, written by #50.
 SECTION = "## Which of dbt's spellings it reads"
 
-#: A code span that names a dbt spelling: a lowercase name, after at most one
-#: package prefix, written bare or with the colon a key is written with. A
-#: span holding anything else, such as `ref()`, `v=` or `ref('model')`, names
-#: a form or a call's argument, not a spelling.
-_SPELLING = re.compile(r"((?:[a-z_][a-z0-9_]*\.)?[a-z_][a-z0-9_]*):?")
+#: A code span that names a dbt spelling: a lowercase name, which may hold
+#: `-` as `model-paths` does, after at most one package prefix, written bare
+#: or with the colon a key is written with. A span holding anything else,
+#: such as `ref()`, `v=` or `ref('model')`, names a form or a call's
+#: argument, not a spelling.
+_SPELLING = re.compile(r"((?:[a-z_][a-z0-9_-]*\.)?[a-z_][a-z0-9_-]*):?")
+
+#: The ignored tests the section may name, each as read as nothing: ruling
+#: 2.1 asks it to say so of `not_null`. A name here that is not an ignored
+#: test may not be named either.
+READ_AS_NOTHING = frozenset({"not_null"})
 
 
 class SectionNotFound(Exception):
@@ -647,11 +649,13 @@ class SectionNotFound(Exception):
 def named_spellings(readme: str) -> list[str]:
     """Each dbt spelling the section's list names, in order.
 
-    The list is the section's bulleted items, the lines from its first `- `
-    to the first blank line after it; its lead paragraph names the
-    package's own modules and classes, and the paragraph after it names a
-    verdict, neither of them a spelling. Refuses rather than returning an
-    empty list, which would agree with any kept list.
+    The list is the section's bulleted items: each line that opens with
+    `- `, and the indented lines that continue it, up to the next heading,
+    with blank lines between items read through. **A span outside the list
+    is not held:** the lead paragraph names the package's own modules and
+    classes, and the paragraph after the list names a verdict, neither of
+    them a spelling, so a key named in either passes unread. Refuses rather
+    than returning an empty list, which would agree with any kept list.
     """
 
     lines = readme.splitlines()
@@ -663,14 +667,19 @@ def named_spellings(readme: str) -> list[str]:
         if line.startswith("## "):
             break
         section.append(line)
-    items = [index for index, line in enumerate(section) if line.startswith("- ")]
-    if not items:
+    if not any(line.startswith("- ") for line in section):
         raise SectionNotFound("the section holds no list")
     listed: list[str] = []
-    for line in section[items[0]:]:
-        if not line.strip():
-            break
-        listed.append(line.strip())
+    in_item = False
+    for line in section:
+        if line.startswith("- "):
+            in_item = True
+        elif not line.strip():
+            continue
+        elif not line.startswith(" "):
+            in_item = False
+        if in_item:
+            listed.append(line.strip())
     spans = re.findall(r"`([^`]+)`", " ".join(listed))
     spellings = [found.group(1) for span in spans if (found := _SPELLING.fullmatch(span))]
     if not spellings:
@@ -681,14 +690,17 @@ def named_spellings(readme: str) -> list[str]:
 def unread(spellings: list[str], registry: dict[str, Any]) -> list[str]:
     """Each named spelling the parsers do not read, once, sorted.
 
-    A spelling is read when the kept list carries it. A test the ignored list
-    carries is accepted and read as nothing, which the section says of
-    `not_null` (#48, ruling 2.1), so it may be named; an ignored key or input
-    may not.
+    A spelling is read when the kept list carries it. One that
+    `READ_AS_NOTHING` names, and the ignored list carries as a test, may be
+    named too, as read as nothing: the section says so of `not_null` (#48,
+    ruling 2.1). Any other ignored spelling may not.
     """
 
     allowed = {str(entry["spelling"]) for entry in registry["kept"]}
-    allowed |= {str(entry["spelling"]) for entry in registry["ignored"] if entry["kind"] == "test"}
+    allowed |= {
+        str(entry["spelling"]) for entry in registry["ignored"]
+        if entry["kind"] == "test" and entry["spelling"] in READ_AS_NOTHING
+    }
     return sorted({spelling for spelling in spellings if spelling not in allowed})
 
 
@@ -698,21 +710,35 @@ def test_every_spelling_the_readme_names_is_read():
 
 
 def _with_item(item: str) -> str:
+    """The README with `item` as the section's first bullet."""
+
     readme = README.read_text(encoding="utf-8")
     first = readme.index(f"{SECTION}\n")
     anchor = readme.index("\n- **", first) + 1
     return readme[:anchor] + f"- **Planted.** {item}\n" + readme[anchor:]
 
 
+def _with_last_item(item: str) -> str:
+    """The README with `item` as a bullet after the section's last one, a
+    blank line between them, as one Markdown list."""
+
+    readme = README.read_text(encoding="utf-8")
+    first = readme.index(f"{SECTION}\n")
+    anchor = readme.index("\n\n**", readme.index("\n- **", first)) + 1
+    return readme[:anchor] + f"\n- **Planted.** {item}\n" + readme[anchor:]
+
+
 @pytest.mark.parametrize(
-    ("item", "expected"),
+    ("readme", "expected"),
     [
-        pytest.param("The key `x_planted:` is read.", ["x_planted"], id="a spelling on neither list"),
-        pytest.param("A test's `config:` is read.", ["config"], id="an ignored key"),
+        pytest.param(lambda: _with_item("The key `x_planted:` is read."), ["x_planted"], id="a spelling on neither list"),
+        pytest.param(lambda: _with_item("A column's `accepted_values` is a key."), ["accepted_values"], id="an ignored test"),
+        pytest.param(lambda: _with_item("The key `seed-paths:` is read."), ["seed-paths"], id="a hyphenated key"),
+        pytest.param(lambda: _with_last_item("The key `x_planted:` is read."), ["x_planted"], id="a bullet after a blank line"),
     ],
 )
-def test_the_readme_case_is_red_on_a_planted_spelling(item, expected):
-    assert unread(named_spellings(_with_item(item)), REGISTRY) == expected
+def test_the_readme_case_is_red_on_a_planted_spelling(readme, expected):
+    assert unread(named_spellings(readme()), REGISTRY) == expected
 
 
 @pytest.mark.parametrize(

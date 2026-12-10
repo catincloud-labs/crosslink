@@ -30,6 +30,10 @@
 #   default  a value the parsers assume where the key is not written; each
 #            place is the path of the key it stands for.
 #   test     a test's name; each place is a test list it is read from.
+#            A place names a test by the name a path can hold, its bare
+#            name, so the keys read beside or under `arguments:` of
+#            `dbt_utils.unique_combination_of_columns` are read as under
+#            the bare name and are not listed apart.
 #   input    a test's input; each place is the name of the test it belongs to.
 #   form     a text form inside a value; each place is the path of the key
 #            holding it, or `<test>.<input>` for a test's input.
@@ -44,11 +48,14 @@
 # The pins are fetched at run time and checked against their sha256s (#48,
 # ruling 10.1). `holds` says what a pin is: `schema`, the JSON Schema of a
 # declaration file; `project_schema`, that of `dbt_project.yml`; or
-# `definition`, a file holding tests' definitions. `newest` says what a run against the newest would read in a
-# pin's place (#48, ruling 10.2): `head`, its repository's default branch
-# head, or `release`, its latest release on GitHub or PyPI. A pin moves with a
-# ruling, and a key that joins the kept list moves the schema pins in the same
-# change (#48, ruling 10.3).
+# `definition`, a file holding tests' definitions. `source` says where a pin
+# is fetched from: `github`, a file of a repository at a commit or tag, or
+# `pypi`, a file of a release, with `member` naming the file read inside it.
+# `newest` says what a run against the newest would read in a pin's place
+# (#48, ruling 10.2): `head`, its repository's default branch head, or
+# `release`, its latest release on GitHub or PyPI. A pin moves with a ruling,
+# and a key that joins the kept list moves the schema pins in the same change
+# (#48, ruling 10.3).
 
 pins:
   - name: latest
@@ -440,10 +447,6 @@ ignored:
     kind: key
     places:
       - $.metrics[]
-    reason: "dbt's newer semantic-layer spelling, which the parsers do not read (#48, decision 3, E3)"
-  - spelling: config
-    kind: key
-    places:
       - $.models[]
       - $.models[].columns[]
       - $.sources[]

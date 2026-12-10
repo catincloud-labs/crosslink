@@ -46,8 +46,9 @@ runs has not exercised the comparer.
 `tests/test_dbt_spelling.py` fetches dbt's published schemas and test
 definitions at the revisions `registries/dbt-spelling.yml` pins, from GitHub
 and PyPI with no credential, and checks each against its recorded sha256.
-Without the network its cases fail, naming the fetch they could not make,
-and none is skipped: a comparison that compared nothing would read green.
+Without the network the cases that read a pinned file fail, naming the
+fetch they could not make, and none is skipped: a comparison that
+compared nothing would read green.
 
 ## Workflow
 
