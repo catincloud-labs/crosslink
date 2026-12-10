@@ -7,7 +7,7 @@ tiered protocol describes one implementation, and the conformance suite
 discriminates between no two formats. The schema-test vocabulary is the
 input format of the parsers in ``declarations.py``, so most of what a dbt
 project declares is read there; this module adds the tree walk and the SQL
-side. Which spellings each half reads: the README's *Which of dbt's spellings it reads*.
+side. The README says which of dbt's spellings each half reads.
 
 **The core takes plain data.** :class:`DbtProject` is constructed from a
 mapping of relative paths to file text, so it needs neither a filesystem nor

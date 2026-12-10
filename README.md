@@ -43,8 +43,9 @@ and nothing here says what it will do against a repository of yours.
 
 Both formats read declarations through the same three parsers, in
 `crosslink.declarations`. `DagsterProject` is handed declaration files;
-`DbtProject` routes each YAML file of a dbt project to them by its top-level
-keys, and reads `ref()` and `source()` from the project's SQL as well. This
+`DbtProject` routes each YAML file under a dbt project's model paths to
+them by its top-level keys, and reads `ref()` and `source()` from the SQL
+there as well. This
 section is where the package says what is read, for both formats. It names
 dbt's current spelling as dbt documents it, and each older spelling still
 read. It names no dbt version, because no check here runs dbt. It covers
@@ -78,7 +79,9 @@ nothing about what it writes.
   `semantic_models:` and `metrics:`, with a metric's measure under its
   `type_params:`. dbt's newer spelling, which declares a model's semantics
   on that model's own entry and a metric's inputs on the metric itself, is
-  not read, and a file written in it gets a note naming the form.
+  not read as such: a model's semantics written there are not read, and a
+  top-level metric written in it is read by its name and type, with no
+  measure. A file written in it gets a note naming the form.
 - **SQL, in the dbt format.** A model depends on the models its `ref()`
   calls name, with one argument or two, the model named second, and reads
   the tables its `source()` calls name, positionally or by `source_name=`
