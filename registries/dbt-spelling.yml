@@ -70,9 +70,11 @@
 # kind the entry's `refusal` gives. A refusal that names no property, or whose
 # value holds an error that names none, such as a wrong type, is covered by no
 # entry. An entry, or any write, place or property in it, that covers no
-# refusal is red too. Each entry is a default #48's ruling 5.1 keeps that
-# fails a schema, listed from the validator's run, and stands until a ruling
-# moves the defaults (ruling 5.5).
+# refusal is red too. An entry covers every pairing of its writes with its
+# places, and nothing holds which write a place belongs to, so each entry
+# here lists one write and one place. Each entry is a default #48's ruling
+# 5.1 keeps that fails a schema, listed from the validator's run, and stands
+# until a ruling moves the defaults (ruling 5.5).
 #
 # The values `refusal` takes:
 #
@@ -1030,9 +1032,16 @@ exempt:
   - schema: latest_fusion
     writes:
       - conformance.a_composite_key_declaration()
-      - conformance.a_composite_key_declaration(data_tests=True)
     places:
       - $.models[].tests[]
+    refusal: unexpected
+    properties:
+      - combination_of_columns
+    reason: "the default writes a test's inputs beside its name, which latest_fusion does not allow; the defaults stay as they are (#48, ruling 5.1), and Fusion is not claimed (#48, ruling 2.5)"
+  - schema: latest_fusion
+    writes:
+      - conformance.a_composite_key_declaration(data_tests=True)
+    places:
       - $.models[].data_tests[]
     refusal: unexpected
     properties:
@@ -1041,9 +1050,17 @@ exempt:
   - schema: latest_fusion
     writes:
       - conformance.a_join_declaration()
-      - conformance.a_join_declaration(data_tests=True)
     places:
       - $.models[].columns[].tests[]
+    refusal: unexpected
+    properties:
+      - field
+      - to
+    reason: "the default writes a test's inputs beside its name, which latest_fusion does not allow; the defaults stay as they are (#48, ruling 5.1), and Fusion is not claimed (#48, ruling 2.5)"
+  - schema: latest_fusion
+    writes:
+      - conformance.a_join_declaration(data_tests=True)
+    places:
       - $.models[].columns[].data_tests[]
     refusal: unexpected
     properties:

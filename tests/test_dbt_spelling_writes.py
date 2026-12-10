@@ -85,9 +85,10 @@ WRITTEN = builders_write()
 
 
 def test_every_builder_is_validated_and_each_exclusion_names_a_write():
-    """The positive control: an empty read would pass the check below, so
-    each builder must contribute a write, and an exclusion that names
-    nothing would hide its successor."""
+    """The positive control: a builder dropped from the read is not
+    validated, and one whose writes no exemption covers would leave no other
+    case red, so each builder must contribute a write; and an exclusion that
+    names nothing would hide its successor."""
 
     builders = {name for name in conformance.__all__ if inspect.isfunction(getattr(conformance, name))}
     assert builders and builders == {label.split("(")[0].removeprefix("conformance.") for label in WRITTEN}
