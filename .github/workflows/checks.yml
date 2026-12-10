@@ -211,6 +211,12 @@ jobs:
       # is the same quiet failure the last step refuses for an empty suite. A
       # download that fails is red at `uv run`, with `uv`'s error.
       #
+      # `tests/test_dbt_spelling.py` fetches dbt's published files at the
+      # revisions `registries/dbt-spelling.yml` pins, anonymously from
+      # GitHub and PyPI, and checks each against its sha256. It is in this
+      # job because this job is required (#48, ruling 9.3). A fetch that
+      # fails is red, naming the fetch, and is never a skip (ruling 10.4).
+      #
       # `--frozen` resolves from `uv.lock` and refuses to update it. Without
       # it a drifted lockfile is silently repaired during CI, so the file
       # stops meaning anything and the run stops being reproducible.
