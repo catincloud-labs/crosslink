@@ -90,6 +90,21 @@ was rewritten to name five. It read:
 
 > Its stand-in formats, which refuse malformed input, swallow it silently, or fingerprint unstably, ship beside the contract in `conformance_calibration.py`, and `tests/test_conformance_calibration.py` asserts that each fails the *named* arms and no others.
 
+## `docs/design/reduction-side.md`, *The parsers (`declarations.py`)*, the `not_null` clause
+
+Read 2026-12-10 against `src/crosslink/declarations.py` at `main`,
+`98d1da9`, in the change that writes the README's *Which of dbt's spellings
+it reads* (part of #50). `_single_column_keys` (l.328-354) reads a column's
+`unique` and `relationships` and nothing else, so `not_null` reaches no key
+and no join; the same document's *What the fingerprint sees, and what it
+cannot* and ADR-0003 already said the parsers ignore it. The citation
+`l.5-10` was to the module docstring, which names the vocabulary the files
+are written in, not what is read. The clause was rewritten to say that
+`not_null` is accepted and reaches nothing, and to cite
+`_single_column_keys`. The passage read:
+
+> They read dbt's schema-test names, `unique`, `not_null` and `relationships` (l.5-10), and
+
 ## `docs/design/reduction-side.md`, *The parsers (`declarations.py`)*
 
 Read 2026-12-10 against `src/crosslink/declarations.py` at the change that

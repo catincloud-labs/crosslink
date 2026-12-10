@@ -193,8 +193,12 @@ a `depends_on` entry, is the findings layer's stated test.
 ### The parsers (`declarations.py`)
 
 Three functions, none of which raises on bad input (l.12-15): an unreadable
-or contradictory file is skipped, with a note. They read dbt's
-schema-test names, `unique`, `not_null` and `relationships` (l.5-10), and
+or contradictory file is skipped, with a note. Which of dbt's spellings
+they read, for both formats, is stated once, in the README's *Which of
+dbt's spellings it reads*; this section describes the code that reads them.
+They read the column tests `unique` and `relationships`
+(`_single_column_keys`, l.328-354); `not_null` is accepted and reaches no
+key and no join there, as any other column test does. They read
 `unique_combination_of_columns` for a composite key, bare or as
 `dbt_utils.unique_combination_of_columns` (`_COMPOSITE_TEST` and
 `_COMPOSITE_NAMES` l.277-279, read by `_composite_keys` at l.308).
