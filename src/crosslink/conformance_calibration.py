@@ -295,8 +295,8 @@ class AFormatThatReadsOnlyTests:
     format = "calibrated-wrong"
     expected_reds: ClassVar[Mapping[str, str]] = MappingProxyType(
         {
-            "test_a_key_listed_under_a_columns_data_tests_is_read": "AssertionError",
-            "test_a_composite_key_listed_under_a_models_data_tests_is_read": "AssertionError",
+            "test_a_key_listed_under_data_tests_is_read": "AssertionError",
+            "test_a_composite_key_listed_under_data_tests_is_read": "AssertionError",
         }
     )
 

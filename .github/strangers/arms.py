@@ -125,7 +125,7 @@ ARMS = (
         ("failed",),
         lambda _: {
             "test_a_composite_key_keeps_every_column_and_their_order": "AssertionError",
-            "test_a_composite_key_listed_under_a_models_data_tests_is_read": "AssertionError",
+            "test_a_composite_key_listed_under_data_tests_is_read": "AssertionError",
             "test_a_composite_key_with_its_columns_under_arguments_is_read": "AssertionError",
         },
     ),

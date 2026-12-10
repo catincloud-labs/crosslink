@@ -139,8 +139,8 @@ class TestTheSuiteGoesRedAgainstWrongFormats:
         the core does: every other builder writes ``tests:``."""
 
         expected = {
-            "test_a_key_listed_under_a_columns_data_tests_is_read": "AssertionError",
-            "test_a_composite_key_listed_under_a_models_data_tests_is_read": "AssertionError",
+            "test_a_key_listed_under_data_tests_is_read": "AssertionError",
+            "test_a_composite_key_listed_under_data_tests_is_read": "AssertionError",
         }
 
         assert reds(observed_outcomes(_TestsOnlyConformance())) == expected

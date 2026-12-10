@@ -358,7 +358,7 @@ class ProjectSourceContract:
     # on a column and on a model, and the inputs of a composite and of a
     # relationship.
 
-    def test_a_key_listed_under_a_columns_data_tests_is_read(self) -> None:
+    def test_a_key_listed_under_data_tests_is_read(self) -> None:
         """``data_tests:`` is dbt's current key for an entry's tests, and
         ``tests:`` its older alias. A format reading ``tests:`` alone reads a
         key declared the current way as no key, with nothing to say so."""
@@ -369,7 +369,7 @@ class ProjectSourceContract:
         keys = [k for k in declarations.declared_keys if k.model == "dim_date"]
         assert [k.columns for k in keys] == [("date",)]
 
-    def test_a_composite_key_listed_under_a_models_data_tests_is_read(self) -> None:
+    def test_a_composite_key_listed_under_data_tests_is_read(self) -> None:
         """The same key, ``data_tests:``, on a model rather than a column: a
         format can read the one entry's tests and not the other's."""
 

@@ -286,7 +286,7 @@ semantics, sources)` (l.244-255); every arm runs. What the arms assert, READ:
 | `test_a_composite_key_keeps_every_column_and_their_order` | a truncated key; the fixture has four columns, so a format that special-cases pairs fails it (l.101-105) |
 | `test_a_declared_join_carries_both_sides` | a declared join read with a side or its columns missing (l.325-332) |
 | `test_a_dangling_join_side_is_agreed_by_notes_and_findings` | the notes and `findings` disagreeing about one snapshot - the tripwire for `absent_join_sides` (l.334-346) |
-| `test_a_key_listed_under_a_columns_data_tests_is_read`, `test_a_composite_key_listed_under_a_models_data_tests_is_read` | a key listed under `data_tests:`, dbt's current key, on a column or on a model, read as no key (l.348-380) |
+| `test_a_key_listed_under_data_tests_is_read`, `test_a_composite_key_listed_under_data_tests_is_read` | a key listed under `data_tests:`, dbt's current key, on a column or on a model, read as no key (l.348-380) |
 | `test_a_composite_key_with_its_columns_under_arguments_is_read`, `test_a_join_with_its_inputs_under_arguments_is_read` | a composite's columns, or a relationship's `to` and `field`, under `arguments:`, where dbt asks for them, read as none (l.382-404) |
 | `test_semantic_models_and_metrics_are_read` | semantic models and metrics declared and not read (l.406-411) |
 | `test_an_external_source_is_read_and_attributed_to_its_reader` | a source read without its system, schema, table, columns or the model that reads it (l.415-425) |
