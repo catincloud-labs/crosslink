@@ -19,9 +19,9 @@ refusal does not fire, and then by what its report attributes the outcome to,
 because a count is not an attribution: a run can exit 1 for a reason that is
 not the format's defect. A wrong format must fail exactly the contract arms
 its defect is for, each with the exception expected, and pass every other
-one. For the three formats the package ships, what is expected is read from
-the installed wheel, each format's `expected_reds`; this repository's own
-suite holds those to a literal. The refusing arms run before the passing one,
+one. For each format the package ships, what is expected is read from the
+installed wheel, the format's `expected_reds`; this repository's own suite
+holds those to a literal. The refusing arms run before the passing one,
 and the passing arm is trusted only in a run where every refusing arm was
 seen to refuse. An arm that did not run, ran no test it should have, or
 skipped one is a failure, never a pass.
@@ -65,6 +65,8 @@ SHIPPED = {
     "refuses-malformed": "AFormatThatRefusesMalformedInput",
     "swallows-silently": "AFormatThatSwallowsSilently",
     "unstable-fingerprint": "AFormatWithAnUnstableFingerprint",
+    "reads-only-tests": "AFormatThatReadsOnlyTests",
+    "reads-inputs-beside-the-name": "AFormatThatReadsInputsOnlyBesideTheName",
 }
 
 #: One row per test in a run's JUnit report: test -> "passed", "skipped" or
@@ -113,13 +115,19 @@ ARMS = (
     Arm("refuses-malformed", 1, ("failed",), shipped("refuses-malformed")),
     Arm("swallows-silently", 1, ("failed",), shipped("swallows-silently")),
     Arm("unstable-fingerprint", 1, ("failed",), shipped("unstable-fingerprint")),
+    Arm("reads-only-tests", 1, ("failed",), shipped("reads-only-tests")),
+    Arm("reads-inputs-beside-the-name", 1, ("failed",), shipped("reads-inputs-beside-the-name")),
     # The stranger's own defect, which the package has never seen, so what is
     # expected is written here.
     Arm(
         "truncated-key",
         1,
         ("failed",),
-        lambda _: {"test_a_composite_key_keeps_every_column_and_their_order": "AssertionError"},
+        lambda _: {
+            "test_a_composite_key_keeps_every_column_and_their_order": "AssertionError",
+            "test_a_composite_key_listed_under_data_tests_is_read": "AssertionError",
+            "test_a_composite_key_with_its_columns_under_arguments_is_read": "AssertionError",
+        },
     ),
     # pytest exits 5 when it collected nothing. A run that judged no format
     # is not a pass, and the code is how a stranger's CI is told.
