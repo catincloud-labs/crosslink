@@ -4,17 +4,19 @@
 # dbt's spelling, as crosslink reads it: the dbt spellings the parsers in
 # `crosslink.declarations` read and where they read each, and the two keys of
 # `dbt_project.yml` that `crosslink.dbt` reads (`kept`); the ones the parsers
-# leave unread on purpose, each with its reason (`ignored`); and the published
-# files both are compared with (`pins`). One file, outside `src`, so it ships
-# in neither the wheel nor the sdist (#48, ruling 8.5).
+# leave unread on purpose, each with its reason (`ignored`); the published
+# files both are compared with (`pins`); and the write side's exemptions
+# (`exempt`). One file, outside `src`, so it ships in neither the wheel nor
+# the sdist (#48, ruling 8.5).
 #
-# Read by `tests/test_dbt_spelling.py`, through `load` in
-# `tests/dbt_spelling.py`, which refuses a key written twice. That test checks
-# this file's shape, holds each kept spelling to what crosslink reads with a
-# contract case (#48, ruling 7.1), compares both lists with the pinned files,
-# red both ways (#48, rulings 8.1 and 8.3), and holds each spelling the
-# README's section on dbt's spellings names to the kept list, one way (#48,
-# ruling 8.6).
+# Read by `tests/test_dbt_spelling.py` and `tests/test_dbt_spelling_writes.py`,
+# through `load` in `tests/dbt_spelling.py`, which refuses a key written
+# twice. The first checks this file's shape, holds each kept spelling to what
+# crosslink reads with a contract case (#48, ruling 7.1), compares both lists
+# with the pinned files, red both ways (#48, rulings 8.1 and 8.3), and holds
+# each spelling the README's section on dbt's spellings names to the kept
+# list, one way (#48, ruling 8.6). The second validates what the builders
+# write against the schema pins, under `exempt` (#48, ruling 8.2).
 #
 # What `kind` says, and what `places` means for it:
 #
@@ -56,6 +58,29 @@
 # `release`, its latest release on GitHub or PyPI. A pin moves with a ruling,
 # and a key that joins the kept list moves the schema pins in the same change
 # (#48, ruling 10.3).
+#
+# `exempt`, at the end, lists the write side's exemptions (#48, rulings 4.2,
+# 5.5 and 8.2). What the builders of `crosslink.conformance` write, with their
+# defaults and with each combination of their keyword-only flags, is validated
+# against each pin that `holds` a `schema`, by
+# `tests/test_dbt_spelling_writes.py`, and a refusal is red unless an entry
+# covers it: the entry's `schema`, the `name` of such a pin; one of its
+# `writes`, a builder's call as that test labels it; one of its `places`, a
+# path as a key's places above; and every property the refusal names, of the
+# kind the entry's `refusal` gives. A refusal that names no property, or whose
+# value holds an error that names none, such as a wrong type, is covered by no
+# entry. An entry, or any write, place or property in it, that covers no
+# refusal is red too. An entry covers every pairing of its writes with its
+# places, and nothing holds which write a place belongs to, so each entry
+# here lists one write and one place. Each entry is a default #48's ruling
+# 5.1 keeps that fails a schema, listed from the validator's run, and stands
+# until a ruling moves the defaults (ruling 5.5).
+#
+# The values `refusal` takes:
+#
+#   missing      a property the schema requires at the place, which the
+#                write does not hold
+#   unexpected   a property the schema does not allow at the place
 
 pins:
   - name: latest
@@ -1002,3 +1027,70 @@ ignored:
       - dbt_utils.unique_combination_of_columns
       - unique_combination_of_columns
     reason: how the test quotes the columns, not which columns the key holds
+
+exempt:
+  - schema: latest_fusion
+    writes:
+      - conformance.a_composite_key_declaration()
+    places:
+      - $.models[].tests[]
+    refusal: unexpected
+    properties:
+      - combination_of_columns
+    reason: "the default writes a test's inputs beside its name, which latest_fusion does not allow; the defaults stay as they are (#48, ruling 5.1), and Fusion is not claimed (#48, ruling 2.5)"
+  - schema: latest_fusion
+    writes:
+      - conformance.a_composite_key_declaration(data_tests=True)
+    places:
+      - $.models[].data_tests[]
+    refusal: unexpected
+    properties:
+      - combination_of_columns
+    reason: "the default writes a test's inputs beside its name, which latest_fusion does not allow; the defaults stay as they are (#48, ruling 5.1), and Fusion is not claimed (#48, ruling 2.5)"
+  - schema: latest_fusion
+    writes:
+      - conformance.a_join_declaration()
+    places:
+      - $.models[].columns[].tests[]
+    refusal: unexpected
+    properties:
+      - field
+      - to
+    reason: "the default writes a test's inputs beside its name, which latest_fusion does not allow; the defaults stay as they are (#48, ruling 5.1), and Fusion is not claimed (#48, ruling 2.5)"
+  - schema: latest_fusion
+    writes:
+      - conformance.a_join_declaration(data_tests=True)
+    places:
+      - $.models[].columns[].data_tests[]
+    refusal: unexpected
+    properties:
+      - field
+      - to
+    reason: "the default writes a test's inputs beside its name, which latest_fusion does not allow; the defaults stay as they are (#48, ruling 5.1), and Fusion is not claimed (#48, ruling 2.5)"
+  - schema: latest
+    writes:
+      - conformance.a_semantic_definition()
+    places:
+      - $.metrics[]
+    refusal: missing
+    properties:
+      - label
+    reason: "the semantic builder writes a metric with no label, and what it writes stays as it is (#48, ruling 5.1)"
+  - schema: latest
+    writes:
+      - conformance.a_semantic_definition()
+    places:
+      - $.semantic_models[].dimensions[]
+    refusal: missing
+    properties:
+      - type_params
+    reason: "the semantic builder writes a time dimension with no type_params, and what it writes stays as it is (#48, ruling 5.1)"
+  - schema: latest_fusion
+    writes:
+      - conformance.a_semantic_definition()
+    places:
+      - $.metrics[]
+    refusal: unexpected
+    properties:
+      - type_params
+    reason: "a metric's type_params is the older semantic spelling, which the semantic builder keeps writing and the parsers read (#48, rulings 2.1 and 5.1)"

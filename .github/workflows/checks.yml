@@ -213,9 +213,12 @@ jobs:
       #
       # `tests/test_dbt_spelling.py` fetches dbt's published files at the
       # revisions `registries/dbt-spelling.yml` pins, anonymously from
-      # GitHub and PyPI, and checks each against its sha256. It is in this
-      # job because this job is required (#48, ruling 9.3). A fetch that
-      # fails is red, naming the fetch, and is never a skip (ruling 10.4).
+      # GitHub and PyPI, and checks each against its sha256, and
+      # `tests/test_dbt_spelling_writes.py` validates what the builders of
+      # `crosslink.conformance` write against the two schemas among them.
+      # They are in this job because this job is required (#48, ruling 9.3).
+      # A fetch that fails is red, naming the fetch, and is never a skip
+      # (ruling 10.4).
       #
       # `--frozen` resolves from `uv.lock` and refuses to update it. Without
       # it a drifted lockfile is silently repaired during CI, so the file

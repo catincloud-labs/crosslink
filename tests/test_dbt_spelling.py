@@ -12,8 +12,9 @@ read side of the comparison #48's decision 4 rules:
 
 - **checks the file's shape** with plain assertions: the fields each entry
   carries, their types, no field this file does not know, a fixed set of
-  values for each field that classifies, and no spelling listed twice at one
-  place (#48, ruling 8.5). The file is read through `dbt_spelling.load`,
+  values for each field that classifies, no spelling listed twice at one
+  place, and an exemption's `schema` naming a schema pin (#48, ruling 8.5;
+  #56, rulings 5.1 and 7.1). The file is read through `dbt_spelling.load`,
   which refuses a key written twice;
 - **holds each kept spelling to the parsers, at each place it is listed**
   (#48, ruling 7.1): a base document holding the spelling there is read
@@ -77,9 +78,10 @@ REQUIRED: dict[str, dict[str, type]] = {
     },
     "kept": {"spelling": str, "kind": str, "places": list, "read_by": str, "reads": str},
     "ignored": {"spelling": str, "kind": str, "places": list, "reason": str},
+    "exempt": {"schema": str, "writes": list, "places": list, "refusal": str, "properties": list, "reason": str},
 }
 #: The fields an entry may carry beside those.
-OPTIONAL: dict[str, dict[str, type]] = {"pins": {"member": str}, "kept": {}, "ignored": {}}
+OPTIONAL: dict[str, dict[str, type]] = {"pins": {"member": str}, "kept": {}, "ignored": {}, "exempt": {}}
 #: The fixed set of values each field that classifies takes. The file's
 #: header says what each `kind` means.
 CLASSIFYING = {
@@ -88,6 +90,7 @@ CLASSIFYING = {
     ("pins", "newest"): {"head", "release"},
     ("kept", "kind"): {"key", "default", "test", "input", "form"},
     ("ignored", "kind"): {"key", "test", "input"},
+    ("exempt", "refusal"): {"missing", "unexpected"},
 }
 
 
@@ -129,6 +132,12 @@ def shape_errors(data: Any) -> list[str]:
         for index, entry in enumerate(data["ignored"])
         if dbt_spelling.PROJECT in entry["places"]
     ]
+    schemas = {pin["name"] for pin in data["pins"] if pin["holds"] == "schema"}
+    errors += [
+        f"exempt[{index}].schema is {entry['schema']!r}, the name of no pin that holds a schema"
+        for index, entry in enumerate(data["exempt"])
+        if entry["schema"] not in schemas
+    ]
     if errors:
         return errors
     listed = Counter(
@@ -152,7 +161,7 @@ def _planted(change: Callable[[dict[str, Any]], Any]) -> dict[str, Any]:
 @pytest.mark.parametrize(
     ("change", "expected"),
     [
-        pytest.param(lambda d: d.update(exempt=[]), "the file's top level is not exactly", id="an unknown section"),
+        pytest.param(lambda d: d.update(exempted=[]), "the file's top level is not exactly", id="an unknown section"),
         pytest.param(lambda d: d.update(kept={}), "kept is not a list", id="a section that is not a list"),
         pytest.param(lambda d: d["kept"].append("models"), "is not a mapping", id="an entry that is not a mapping"),
         pytest.param(lambda d: d["ignored"][0].pop("reason"), "ignored[0] lacks 'reason'", id="a missing field"),
@@ -168,6 +177,10 @@ def _planted(change: Callable[[dict[str, Any]], Any]) -> dict[str, Any]:
         pytest.param(
             lambda d: d["ignored"].append({"spelling": "profile", "kind": "key", "places": ["dbt_project.yml"], "reason": "x"}),
             "sits at dbt_project.yml, which is compared one way", id="an ignored key in dbt_project.yml",
+        ),
+        pytest.param(
+            lambda d: d["exempt"][0].update(schema="latest_project"),
+            "exempt[0].schema is 'latest_project', the name of no pin that holds a schema", id="an exemption naming no schema pin",
         ),
     ],
 )
