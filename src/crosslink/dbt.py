@@ -82,14 +82,15 @@ __all__ = ["DbtProject"]
 # at render time and IS a real dependency, so it matches here too. A Jinja
 # comment (`{# ... #}`) is the one thing the renderer never evaluates, so
 # those are stripped before extraction. Quotes must match pairwise
-# (backreference), whitespace may follow the call name, a trailing
-# version/v keyword on ref() is dbt >=1.5 model versioning, and source()
-# accepts its documented keyword form.
+# (backreference), whitespace may follow the call name, and source() accepts
+# its documented keyword form. A trailing v= or version= keyword on ref()
+# names a model version: it is matched, as group 5, so that the call adds no
+# edge and is noted instead (see `_sql_refs`).
 _JINJA_COMMENT = re.compile(r"\{#.*?#\}", re.DOTALL)
 _REF_CALL = re.compile(
     r"\bref\s*\(\s*(['\"])([^'\"]+)\1"
     r"(?:\s*,\s*(['\"])([^'\"]+)\3)?"
-    r"(?:\s*,\s*(?:v|version)\s*=\s*[^)]+?)?"
+    r"(?:\s*,\s*((?:v|version)\s*=\s*[^)]+?))?"
     r"\s*\)"
 )
 _SOURCE_CALL = re.compile(
@@ -398,10 +399,14 @@ class DbtProject:
                     "in path order wins"
                 )
                 continue
-            text = _JINJA_COMMENT.sub("", sql_files[path])
-            refs = {
-                m.group(4) or m.group(2) for m in _REF_CALL.finditer(text)
-            }
+            refs, versioned = _sql_refs(_JINJA_COMMENT.sub("", sql_files[path]))
+            if versioned:
+                notes.append(
+                    f"model {stem!r} refers to a model version of "
+                    + ", ".join(sorted(versioned))
+                    + ", `ref()` with `v=` or `version=`, which this package "
+                    "does not read; no dependency is drawn on it"
+                )
             by_name[stem] = ProjectModel(
                 name=stem,
                 depends_on=tuple(sorted(refs)),
@@ -419,6 +424,27 @@ class DbtProject:
             for match in _SOURCE_CALL.finditer(text):
                 readers.setdefault((match.group(2), match.group(4)), set()).add(stem)
         return readers
+
+
+def _sql_refs(text: str) -> tuple[set[str], set[str]]:
+    """The models a SQL file's ``ref()`` calls depend on, and the models it
+    names a version of.
+
+    **A ``ref()`` with ``v=`` or ``version=`` adds no dependency** (#48,
+    ruling 3.1). By dbt's defaults, version 2 of ``dim`` is defined in
+    ``dim_v2.sql``, which this format names the model ``dim_v2``, so an edge
+    to ``dim`` would name another model or none. The caller notes the form
+    instead, and ``declarations.py`` reads the same form as a relationship's
+    ``to:`` as no join, so the two halves read it alike. Reading a model's
+    versions waits until a real project needs it.
+    """
+
+    refs: set[str] = set()
+    versioned: set[str] = set()
+    for match in _REF_CALL.finditer(text):
+        name = match.group(4) or match.group(2)
+        (versioned if match.group(5) else refs).add(name)
+    return refs, versioned
 
 
 def _layer_of(path: str, model_paths: tuple[str, ...]) -> str | None:

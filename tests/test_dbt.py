@@ -182,14 +182,25 @@ class TestTheExtractionEdges:
         commented = next(m for m in declarations.models if m.name == "fct_commented")
         assert commented.depends_on == ("stg_events",)
 
-    def test_a_versioned_ref_still_names_its_model(self):
+    @pytest.mark.parametrize("keyword", ["v", "version"])
+    def test_a_versioned_ref_is_no_dependency_and_is_noted(self, keyword):
+        """By dbt's defaults, version 2 of ``stg_events`` is the model
+        ``stg_events_v2`` here, so an edge to ``stg_events`` would name
+        another model (#48, ruling 3.1). The YAML half reads the same form
+        as a relationship's ``to:`` as no join."""
+
         tree = an_analytics_tree()
         tree["models/marts/fct_versioned.sql"] = (
-            "select * from {{ ref('stg_events', v=2) }}\n"
+            f"select * from {{{{ ref('stg_events', {keyword}=2) }}}}\n"
         )
         declarations = DbtProject(tree).declarations()
         versioned = next(m for m in declarations.models if m.name == "fct_versioned")
-        assert versioned.depends_on == ("stg_events",)
+        assert versioned.depends_on == ()
+        assert (
+            "model 'fct_versioned' refers to a model version of stg_events, "
+            "`ref()` with `v=` or `version=`, which this package does not "
+            "read; no dependency is drawn on it"
+        ) in declarations.notes
 
     def test_keyword_source_arguments_still_attribute_the_read(self):
         tree = an_analytics_tree()

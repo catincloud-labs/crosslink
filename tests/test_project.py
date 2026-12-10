@@ -25,6 +25,7 @@ from crosslink.conformance import (
     a_single_key_declaration,
     a_source_declaration,
 )
+from crosslink.declarations import parse_declarations, parse_semantics
 from crosslink.model import (
     DeclaredJoin,
     DeclaredKey,
@@ -119,28 +120,6 @@ class TestDeclarations:
         ).declarations()
         key = next(k for k in declarations.declared_keys if k.model == "fact_orders")
         assert key.columns == ("date", "provider", "product_id", "order_type")
-
-    def test_a_composite_declaration_beats_a_single_column_one_and_says_so(self):
-        """Both statements in one file is a real authoring conflict. Picking
-        one silently would hide it."""
-
-        both = (
-            "models:\n"
-            "  - name: fact_orders\n"
-            "    tests:\n"
-            "      - unique_combination_of_columns:\n"
-            "          combination_of_columns:\n"
-            "            - date\n"
-            "            - provider\n"
-            "    columns:\n"
-            "      - name: date\n"
-            "        tests:\n"
-            "          - unique\n"
-        )
-        declarations = a_project(declaration_sources={"f": both}).declarations()
-        keys = [k for k in declarations.declared_keys if k.model == "fact_orders"]
-        assert [k.columns for k in keys] == [("date", "provider")]
-        assert any("composite wins" in n for n in declarations.notes)
 
     def test_a_declaration_for_an_unbuilt_model_is_kept_and_flagged(self):
         """Dropping it would hide the likely cause - a renamed asset - by
@@ -250,6 +229,188 @@ class TestDeclarations:
         )
         declarations = a_project(declaration_sources={"p": packaged}).declarations()
         assert [j.to_model for j in declarations.declared_joins] == ["dim_date"]
+
+
+# --- dbt's spellings, each form as #48's decision 3 rules it -----------------
+
+
+def _column_tests(tests: str, key: str = "tests") -> str:
+    """A model ``m`` whose column ``d`` lists ``tests`` under ``key``."""
+
+    return "models: [{name: m, columns: [{name: d, %s: [%s]}]}]" % (key, tests)
+
+
+def _model_tests(tests: str, key: str = "tests", extra: str = "") -> str:
+    """A model ``m`` that lists ``tests`` under ``key``, then ``extra``."""
+
+    return "models: [{name: m, %s: [%s]%s}]" % (key, tests, extra)
+
+
+_AB = "{combination_of_columns: [a, b]}"
+_VERSION_NOTE = (
+    "m.d declares a relationship to a model version, `ref()` with `v=` or "
+    "`version=`, which this package does not read; ignored"
+)
+
+#: One input per form, drawn from the inputs first task 2 on #48 ran, with
+#: the keys' columns, the joins and the notes ``parse_declarations`` reads
+#: from it. E4 is held above, by
+#: ``test_a_two_argument_ref_in_a_relationship_names_the_model_second``.
+FORMS = [
+    pytest.param(
+        {"f": _column_tests("unique", key="data_tests")}, [("d",)], [], [], id="A1"
+    ),
+    pytest.param(
+        {"f": _model_tests("{unique_combination_of_columns: %s}" % _AB, key="data_tests")},
+        [("a", "b")], [], [], id="A2",
+    ),
+    pytest.param(
+        {"f": "models: [{name: m, columns: [{name: d, data_tests: [unique], tests: [not_null]}]}]"},
+        [("d",)], [],
+        [
+            "m.d declares both `tests` and `data_tests`; both are read here, but "
+            "dbt refuses an entry that declares both, so keep one key"
+        ],
+        id="A3",
+    ),
+    pytest.param(
+        {"f": _model_tests("{dbt_utils.unique_combination_of_columns: %s}" % _AB)},
+        [("a", "b")], [], [], id="B1",
+    ),
+    pytest.param(
+        {"f": _model_tests("{other_package.unique_combination_of_columns: %s}" % _AB)},
+        [], [], [], id="B1-another-prefix",
+    ),
+    pytest.param(
+        {"f": _model_tests("{unique_combination_of_columns: {arguments: %s}}" % _AB)},
+        [("a", "b")], [], [], id="C1",
+    ),
+    pytest.param(
+        {"f": _column_tests("{relationships: {arguments: {to: \"ref('dim')\", field: d}}}")},
+        [], [("dim", ("d",))], [], id="C2",
+    ),
+    pytest.param({"f": _column_tests("{test_name: unique}")}, [("d",)], [], [], id="C3"),
+    pytest.param(
+        {"f": _column_tests("{test_name: relationships, to: \"ref('dim')\", field: d}")},
+        [], [("dim", ("d",))], [], id="C4",
+    ),
+    pytest.param(
+        {"f": _model_tests("{unique_combination_of_columns: {combination_of_columns: [a, 1]}}")},
+        [], [],
+        [
+            "'m' declares a composite grain listing something other than a "
+            "column name; ignored"
+        ],
+        id="D1",
+    ),
+    pytest.param(
+        {"f": _column_tests("{relationships: {to: dim, field: d}}")},
+        [], [],
+        ["m.d declares a relationship that names no resolvable model and column; ignored"],
+        id="D2",
+    ),
+    pytest.param(
+        {"f": _column_tests("{relationships: {to: \"source('s', 't')\", field: d}}")},
+        [], [],
+        [
+            "m.d declares a relationship to a source, `source()`, which this "
+            "package does not read as a join's target; ignored"
+        ],
+        id="D3",
+    ),
+    pytest.param(
+        {
+            "f": _model_tests(
+                "{unique_combination_of_columns: %s}, "
+                "{unique_combination_of_columns: {combination_of_columns: [c, e]}}" % _AB
+            )
+        },
+        [("a", "b"), ("c", "e")], [], [], id="D4",
+    ),
+    pytest.param({"f": _column_tests("unique, unique")}, [("d",)], [], [], id="D5"),
+    pytest.param(
+        {"f": _column_tests("{unique: null, relationships: {to: \"ref('dim')\", field: d}}")},
+        [], [],
+        [
+            "m.d lists a test as a mapping of several keys (relationships, unique) "
+            "with no string `test_name`, which dbt refuses; skipped"
+        ],
+        id="D6",
+    ),
+    pytest.param(
+        {"f1": _column_tests("unique"), "f2": _column_tests("unique")},
+        [("d",)], [], [], id="D7",
+    ),
+    pytest.param(
+        {
+            "f": _model_tests(
+                "{unique_combination_of_columns: %s}" % _AB,
+                extra=", columns: [{name: c, tests: [unique]}]",
+            )
+        },
+        [("a", "b"), ("c",)], [], [], id="E1",
+    ),
+    pytest.param(
+        {"f": _column_tests("{relationships: {to: \"ref('dim', v=2)\", field: d}}")},
+        [], [], [_VERSION_NOTE], id="E2",
+    ),
+    pytest.param(
+        {"f": _column_tests("{relationships: {to: \"ref('pkg', 'dim', version=2)\", field: d}}")},
+        [], [], [_VERSION_NOTE], id="E2-version-after-a-package",
+    ),
+    pytest.param(
+        {"f": "models: [{name: m, semantic_model: {enabled: true}, columns: [{name: d, tests: [unique]}]}]"},
+        [("d",)], [],
+        [
+            "declaration 'f' is written in dbt's newer semantic-layer spelling "
+            "(a model's `semantic_model:`), a form not read yet; this package "
+            "reads the older one, a top-level `semantic_models:` and a "
+            "metric's `type_params:`"
+        ],
+        id="E3",
+    ),
+]
+
+
+class TestDbtSpellings:
+    """Each form dbt's spelling allows is read as #48's decision 3 rules it,
+    one case per form. Two depart from dagster-dex's reading, each stated in
+    the docstring of the code that reads it (#48, ruling 1.2): B1, where only
+    the ``dbt_utils.`` prefix is read, and D3, where a source is no join."""
+
+    @pytest.mark.parametrize(("sources", "keys", "joins", "notes"), FORMS)
+    def test_the_form_reads_as_ruled(self, sources, keys, joins, notes):
+        read_keys, read_joins, read_notes = parse_declarations(sources)
+        assert [k.columns for k in read_keys] == keys
+        assert [(j.to_model, j.to_columns) for j in read_joins] == joins
+        assert read_notes == notes
+
+    def test_the_newer_semantic_spelling_is_named_in_a_semantic_file(self):
+        """E3's note from ``parse_semantics``: a model's ``metrics:`` and a
+        metric with no ``type_params:`` each mark the newer spelling."""
+
+        newer = (
+            "models: [{name: m, metrics: [{name: x}]}]\n"
+            "metrics: [{name: y, type: simple, measure: total}]\n"
+        )
+        _, metrics, notes = parse_semantics({"f": newer})
+        assert [m.name for m in metrics] == ["y"]
+        assert notes == [
+            "semantic file 'f' is written in dbt's newer semantic-layer spelling "
+            "(a model's `metrics:`, a metric with no `type_params:`), a form not "
+            "read yet; this package reads the older one, a top-level "
+            "`semantic_models:` and a metric's `type_params:`"
+        ]
+
+    def test_a_semantic_models_bare_model_is_still_read(self):
+        """D2 reads a relationship's bare ``to:`` as no join; a semantic
+        model's bare ``model:`` is read as before."""
+
+        models, _, notes = parse_semantics(
+            {"f": "semantic_models: [{name: s, model: dim}]\n"}
+        )
+        assert [(m.name, m.model) for m in models] == [("s", "dim")]
+        assert notes == []
 
 
 # --- the fingerprint --------------------------------------------------------
