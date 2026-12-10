@@ -39,6 +39,66 @@ the contract disagree, the contract and its calibration are right.
 No guarantee and no support are promised. The write path ships as a mechanism,
 and nothing here says what it will do against a repository of yours.
 
+## Which of dbt's spellings it reads
+
+Both formats read declarations through the same three parsers, in
+`crosslink.declarations`. `DagsterProject` is handed declaration files;
+`DbtProject` routes each YAML file under a dbt project's model paths to
+them by its top-level keys, and reads `ref()` and `source()` from the SQL
+there as well. This
+section is where the package says what is read, for both formats. It names
+dbt's current spelling as dbt documents it, and each older spelling still
+read. It names no dbt version, because no check here runs dbt. It covers
+dbt-core, and does not claim dbt Fusion. It says what crosslink reads, and
+nothing about what it writes.
+
+- **Tests.** The tests on a model under `models:`, and on each of its
+  `columns:`, are read under `data_tests:`, dbt's current key, and under
+  `tests:`, its older one. An entry that declares both has both read, with
+  a note, since dbt refuses such an entry. A test is read written as its
+  bare name, as a mapping from its name to its inputs, or named by
+  `test_name:`. Its inputs are read under `arguments:`, the form dbt asks
+  for, and beside its name, the older form. A mapping of several keys with no
+  `test_name:` is skipped, with a note, since dbt refuses it.
+- **Keys and joins.** A column's `unique` is a key on that column. A
+  model's `unique_combination_of_columns` is a key on its
+  `combination_of_columns`, read under its bare name and as
+  `dbt_utils.unique_combination_of_columns`, and under no other package's
+  prefix: it is dbt-utils' test, and the only test from dbt-utils that is
+  read. Every composite a model declares is read, and a composite beside a
+  column's `unique` is two keys. A column's `relationships` is a join to its
+  `to:` and `field:`. `not_null` is accepted and read as nothing: it gives
+  no key, no join and no note.
+- **`ref()` in YAML.** A relationship's `to:` is read as `ref('model')` or
+  `ref('package', 'model')`, which names the model second. A bare name, a
+  `source()`, and a `ref()` that names a model version with `v=` or
+  `version=` give no join, and a note. A semantic model's `model:` is read
+  as a `ref()` or a bare model name.
+- **Sources.** `sources:`, each source with its tables under `tables:`.
+- **The semantic layer.** dbt's older spelling is read: a top-level
+  `semantic_models:` and `metrics:`, with a metric's measure under its
+  `type_params:`. dbt's newer spelling, which declares a model's semantics
+  on that model's own entry and a metric's inputs on the metric itself, is
+  not read as such: a model's semantics written there are not read, and a
+  top-level metric written in it is read by its name and type, with no
+  measure. A file written in it gets a note naming the form.
+- **SQL, in the dbt format.** A model depends on the models its `ref()`
+  calls name, with one argument or two, the model named second, and reads
+  the tables its `source()` calls name, positionally or by `source_name=`
+  and `table_name=`. A `ref()` with `v=` or `version=` names a model
+  version: it adds no dependency, and is noted. The calls are found by
+  pattern, and no Jinja is evaluated.
+
+**A release that changes what the parsers read can move two hashes.** It
+moves the snapshot digest of an unchanged project that holds a form it newly
+reads, no longer reads, or reads differently
+([#48's ruling 6.4](https://github.com/catincloud-labs/crosslink/issues/48#issuecomment-7601996788)).
+It moves the layer hash of a model whose SQL it reads as naming
+different dependencies, as reading a versioned `ref()` as no dependency does
+([#48's ruling 3.1](https://github.com/catincloud-labs/crosslink/issues/48#issuecomment-7596913550)).
+The first comparison after the move answers `drift`, once. A release that
+changes only the notes moves neither.
+
 ## Installing
 
 The distribution is named `catincloud-crosslink`, and it imports as

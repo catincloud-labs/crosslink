@@ -65,6 +65,11 @@ tier 3 yet, and a change is proposed against code (ADR-0002).
 Sharing the read side as a dependency would mean arguing every change to it
 against both sets of constraints. A port is still possible in either
 direction, as a diff, and it is a decision each time rather than a sync.
+Where this package reads a form of dbt's spelling differently from
+`dagster-dex`, the departure is recorded where
+[#48's ruling 1.2](https://github.com/catincloud-labs/crosslink/issues/48#issuecomment-7596043774)
+puts it: on #48, with the ruling that made it, and in the docstring of the
+code here that reads the form, held by a case.
 
 ## Copyright
 
