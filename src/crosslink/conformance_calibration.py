@@ -8,7 +8,7 @@ that it can tell a wrong format from a right one, so wrong formats ship
 beside it. Run one through the contract and the arms its defect is for go
 red, and no others.
 
-Three formats, each a thin wrapper around a real ``DagsterProject`` so each is
+Each format is a thin wrapper around a real ``DagsterProject``, so each is
 wrong in **exactly one way**. A subject wrong in two ways proves only that the
 contract catches one of them.
 
@@ -17,15 +17,21 @@ contract catches one of them.
 - :class:`AFormatThatSwallowsSilently` degrades without leaving a note.
 - :class:`AFormatWithAnUnstableFingerprint` claims tier 2, and no two of its
   fingerprints agree.
+- :class:`AFormatThatReadsOnlyTests` reads an entry's tests under ``tests:``
+  and never under ``data_tests:``, dbt's current key.
+- :class:`AFormatThatReadsInputsOnlyBesideTheName` reads a test's inputs
+  beside its name and never under ``arguments:``, where dbt asks for them.
 
-:func:`a_conforming_core` builds the project all three wrap, with no defect.
-It is the control's control: green on every arm, through the same runner.
+:func:`a_conforming_core` builds the project every format here wraps, with no
+defect. It is the control's control: green on every arm, through the same
+runner.
 
 Each format carries ``expected_reds``: every arm its defect is for, mapped to
 the name of the exception class that arm ends in, and no other arm. It holds
 when the format is wired to the tier it claims, which is
-:class:`~crosslink.conformance.ProjectSourceContract` for the first two and
-:class:`~crosslink.conformance.FingerprintedProjectContract` for the third.
+:class:`~crosslink.conformance.FingerprintedProjectContract` for
+:class:`AFormatWithAnUnstableFingerprint` and
+:class:`~crosslink.conformance.ProjectSourceContract` for every other.
 The core's expected reds are none. :func:`observed_outcomes` runs every arm
 of a contract instance directly and reports each as ``"pass"`` or the name of
 the exception class it raised, and :func:`reds` keeps the failures. Each
@@ -60,10 +66,10 @@ Measures: src/crosslink/conformance.py, FingerprintedProjectContract
 from __future__ import annotations
 
 import itertools
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from types import MappingProxyType
-from typing import ClassVar
+from typing import Any, ClassVar
 
 import yaml
 
@@ -71,6 +77,8 @@ from .model import Fingerprint, ProjectDeclarations, ProjectModel
 from .project import DagsterProject
 
 __all__ = [
+    "AFormatThatReadsInputsOnlyBesideTheName",
+    "AFormatThatReadsOnlyTests",
     "AFormatThatRefusesMalformedInput",
     "AFormatThatSwallowsSilently",
     "AFormatWithAnUnstableFingerprint",
@@ -213,6 +221,128 @@ class AFormatWithAnUnstableFingerprint:
             layers={**stable.layers, "instability": str(next(_INSTABILITY))},
             models=stable.models,
         )
+
+
+def _test_entries(document: dict[str, Any]) -> list[dict[str, Any]]:
+    """Every entry of a declaration document that can list tests: each model,
+    and each column of one, walked as the conforming core walks them."""
+
+    entries: list[dict[str, Any]] = []
+    for model in document.get("models") or []:
+        if isinstance(model, dict):
+            entries.append(model)
+            entries.extend(c for c in model.get("columns") or [] if isinstance(c, dict))
+    return entries
+
+
+def _rewritten(
+    texts: dict[str, str], rewrite: Callable[[dict[str, Any]], None]
+) -> dict[str, str]:
+    """``texts`` with each one that is a YAML mapping changed by ``rewrite``
+    and written out again. A text that is not readable YAML, or not a mapping,
+    is passed on as it came, so the core says of it what it always says."""
+
+    out: dict[str, str] = {}
+    for origin, text in texts.items():
+        try:
+            document = yaml.safe_load(text)
+        except yaml.YAMLError:
+            out[origin] = text
+            continue
+        if isinstance(document, dict):
+            rewrite(document)
+            text = yaml.safe_dump(document)
+        out[origin] = text
+    return out
+
+
+def _drop_data_tests(document: dict[str, Any]) -> None:
+    for entry in _test_entries(document):
+        entry.pop("data_tests", None)
+
+
+def _drop_arguments(document: dict[str, Any]) -> None:
+    for entry in _test_entries(document):
+        for key in ("tests", "data_tests"):
+            tests = entry.get(key)
+            for test in tests if isinstance(tests, list) else []:
+                _drop_a_tests_arguments(test)
+
+
+def _drop_a_tests_arguments(test: object) -> None:
+    """Drop ``arguments:`` from one test entry, found where the conforming
+    core finds a test's payload: the whole entry when it names its test
+    under ``test_name:``, otherwise the value of its one key."""
+
+    if not isinstance(test, dict):
+        return
+    if isinstance(test.get("test_name"), str):
+        test.pop("arguments", None)
+    elif len(test) == 1:
+        (payload,) = test.values()
+        if isinstance(payload, dict):
+            payload.pop("arguments", None)
+
+
+class AFormatThatReadsOnlyTests:
+    """Wrong in exactly one way: it reads an entry's tests under ``tests:``,
+    dbt's older alias, and never under ``data_tests:``, dbt's current key -
+    a format written before the rename. A key declared the current way reads
+    as no key, with nothing to say so, so the arms that list a key under
+    ``data_tests:`` go red and no other. It rewrites each declaration without
+    ``data_tests:`` and hands it to the conforming core."""
+
+    format = "calibrated-wrong"
+    expected_reds: ClassVar[Mapping[str, str]] = MappingProxyType(
+        {
+            "test_a_key_listed_under_data_tests_is_read": "AssertionError",
+            "test_a_composite_key_listed_under_data_tests_is_read": "AssertionError",
+        }
+    )
+
+    def __init__(
+        self,
+        declarations: dict[str, str],
+        semantics: dict[str, str],
+        sources: dict[str, str],
+    ) -> None:
+        self._core = a_conforming_core(
+            _rewritten(declarations, _drop_data_tests), semantics, sources
+        )
+
+    def declarations(self) -> ProjectDeclarations:
+        return self._core.declarations()
+
+
+class AFormatThatReadsInputsOnlyBesideTheName:
+    """Wrong in exactly one way: it reads a test's inputs beside the test's
+    name, the form dbt warns about, and never under ``arguments:``, the form
+    dbt asks for. A composite written the current way has no columns beside
+    its name, and a relationship no ``to`` or ``field``, so each is read as
+    none, with the note the core gives an empty test; the arms that put
+    inputs under ``arguments:`` go red and no other. It rewrites each
+    declaration without ``arguments:`` and hands it to the conforming core."""
+
+    format = "calibrated-wrong"
+    expected_reds: ClassVar[Mapping[str, str]] = MappingProxyType(
+        {
+            "test_a_composite_key_with_its_columns_under_arguments_is_read": "AssertionError",
+            "test_a_join_with_its_inputs_under_arguments_is_read": "AssertionError",
+        }
+    )
+
+    def __init__(
+        self,
+        declarations: dict[str, str],
+        semantics: dict[str, str],
+        sources: dict[str, str],
+    ) -> None:
+        self._core = a_conforming_core(
+            _rewritten(declarations, _drop_arguments), semantics, sources
+        )
+
+    def declarations(self) -> ProjectDeclarations:
+        return self._core.declarations()
 
 
 # --- reading the split ------------------------------------------------------

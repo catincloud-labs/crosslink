@@ -275,31 +275,33 @@ shape check can see.
 `conformance.py` ships that behavioural half as an importable contract,
 inside the package so an implementer outside it can run it (l.5-8). Subclass
 `FingerprintedProjectContract` and implement `make_project(declarations,
-semantics, sources)` (l.198-209); every arm runs. What the arms assert, READ:
+semantics, sources)` (l.244-255); every arm runs. What the arms assert, READ:
 
-| arm (tier 1, `ProjectSourceContract`, l.189-393) | the failure it exists for |
+| arm (tier 1, `ProjectSourceContract`, l.235-497) | the failure it exists for |
 | --- | --- |
 | `test_satisfies_the_tier_one_protocol`, `test_declares_a_stable_format_name` | shape, and a `format` a registry could resolve |
 | `test_an_empty_project_never_raises`, `test_malformed_input_never_raises`, `test_malformed_input_is_explained_rather_than_silent` | raising on absent or malformed input, or degrading with no note (l.29-34) |
-| `test_a_malformed_source_declaration_never_raises_and_is_explained` | the same on the *other* parser, tested on its own (l.247-249) |
-| `test_a_single_column_key_is_read` | a one-column key not read, or read as anything but its one column (l.259-264) |
-| `test_a_composite_key_keeps_every_column_and_their_order` | a truncated key; the fixture has four columns, so a format that special-cases pairs fails it (l.90-95) |
-| `test_a_declared_join_carries_both_sides` | a declared join read with a side or its columns missing (l.279-286) |
-| `test_a_dangling_join_side_is_agreed_by_notes_and_findings` | the notes and `findings` disagreeing about one snapshot - the tripwire for `absent_join_sides` (l.288-300) |
-| `test_semantic_models_and_metrics_are_read` | semantic models and metrics declared and not read (l.302-307) |
-| `test_an_external_source_is_read_and_attributed_to_its_reader` | a source read without its system, schema, table, columns or the model that reads it (l.311-321) |
+| `test_a_malformed_source_declaration_never_raises_and_is_explained` | the same on the *other* parser, tested on its own (l.293-295) |
+| `test_a_single_column_key_is_read` | a one-column key not read, or read as anything but its one column (l.305-310) |
+| `test_a_composite_key_keeps_every_column_and_their_order` | a truncated key; the fixture has four columns, so a format that special-cases pairs fails it (l.101-105) |
+| `test_a_declared_join_carries_both_sides` | a declared join read with a side or its columns missing (l.325-332) |
+| `test_a_dangling_join_side_is_agreed_by_notes_and_findings` | the notes and `findings` disagreeing about one snapshot - the tripwire for `absent_join_sides` (l.334-346) |
+| `test_a_key_listed_under_data_tests_is_read`, `test_a_composite_key_listed_under_data_tests_is_read` | a key listed under `data_tests:`, dbt's current key, on a column or on a model, read as no key (l.348-380) |
+| `test_a_composite_key_with_its_columns_under_arguments_is_read`, `test_a_join_with_its_inputs_under_arguments_is_read` | a composite's columns, or a relationship's `to` and `field`, under `arguments:`, where dbt asks for them, read as none (l.382-404) |
+| `test_semantic_models_and_metrics_are_read` | semantic models and metrics declared and not read (l.406-411) |
+| `test_an_external_source_is_read_and_attributed_to_its_reader` | a source read without its system, schema, table, columns or the model that reads it (l.415-425) |
 | `test_a_source_requires_a_system_it_cannot_invent` | a placeholder system, and with it a finding about a table under a system nobody declared |
 | `test_mixed_schema_presence_under_one_system_never_raises` | the `None`/`str` sort crash on valid input; asserts the canonical order, unschema'd first |
 | `test_one_table_declared_twice_is_one_source_with_two_readers`, `test_a_project_that_only_declares_sources_is_not_empty` | double-counted contracts; sources not counting as a statement |
-| `test_the_declared_channel_is_not_vacuous` | the builders producing nothing while every arm above still passes (l.375-387) |
+| `test_the_declared_channel_is_not_vacuous` | the builders producing nothing while every arm above still passes (l.479-491) |
 | `test_freshness_is_never_a_bare_boolean` | "current" where the honest answer is "not applicable" |
 
-| arm (tier 2, `FingerprintedProjectContract`, l.396-452) | the failure it exists for |
+| arm (tier 2, `FingerprintedProjectContract`, l.500-556) | the failure it exists for |
 | --- | --- |
 | `test_satisfies_the_tier_two_protocol`, `test_a_fingerprint_is_stable_across_calls`, `test_fingerprinting_never_raises_on_an_empty_project` | an unstable or raising fingerprint |
 | `test_two_identical_projects_fingerprint_alike` | two identical projects reading as drift |
 | `test_gaining_an_external_source_is_visible_as_drift` | a new warehouse dependency reading as no change |
-| `test_repointing_a_source_to_another_schema_is_drift` | a hash over only the table's name, which misses a dataset swap (l.442-444) |
+| `test_repointing_a_source_to_another_schema_is_drift` | a hash over only the table's name, which misses a dataset swap (l.546-548) |
 
 The contract's `make_project` takes three arguments, all of them required
 (l.22-27), and the arm names become public surface when a format depends
@@ -314,8 +316,9 @@ whose SQL `source()`-references every table its file declares, so
 attribution is genuinely derived by the format rather than replayed from
 the test's key. The negative arm ships beside the contract:
 `conformance_calibration.py` holds stand-in formats that refuse malformed
-input, swallow it silently, or fingerprint unstably, each wrapping a real
-`DagsterProject`, and `tests/test_conformance_calibration.py` asserts that
+input, swallow it silently, fingerprint unstably, read no tests under
+`data_tests:`, or read no test's inputs under `arguments:`, each wrapping a
+real `DagsterProject`, and `tests/test_conformance_calibration.py` asserts that
 each fails the *named* arms and no others, as `write-path.md` describes ("The
 seam the path hangs off").
 
