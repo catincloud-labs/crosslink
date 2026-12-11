@@ -12,8 +12,9 @@ Ruling 8.2 disposes of the copies this file holds:
     spelling, and each is held to one version across its sites. No version
     is written here: each is read off its sites, so a bump never edits this
     file, and a site added or removed does;
-  - an exact tool pin is written in one file, and joins the count once it is
-    written in a second (ruling 8.1, as its correction of 2026-12-10 reads);
+  - an exact tool pin is written at one site, and joins the count once it is
+    written at a second, in the same file, another or `uv.lock` (ruling 8.1,
+    as its correction of 2026-12-10 reads);
   - the interpreters: the classifiers, the floor of `requires-python`, the
     two `tests` jobs of `checks.yml` and the loop in `release.yml` name one
     set, and every place a Python minor is written is counted per file. A
@@ -105,8 +106,24 @@ _EXPECTED_SITES: dict[str, dict[str, int]] = {
     "uv.lock": {_RATION: 4, _PACKAGE: 1},
 }
 
-# An exact pin of any distribution, as `name==V`, an extra allowed.
-_EXACT_PIN = re.compile(rf"(?<![\w.-])([A-Za-z][A-Za-z0-9._-]*)(?:\[[^\]]*\])?=={_VERSION}")
+# An exact pin of any distribution: a requirement, `name==V`, an extra
+# allowed; or the lock's specifier for a requirement on a name, which is
+# where a pin written in `pyproject.toml` has its copy.
+_EXACT_PINS = (
+    re.compile(rf"(?<![\w.-])([A-Za-z][A-Za-z0-9._-]*)(?:\[[^\]]*\])?=={_VERSION}"),
+    re.compile(rf'name = "([^"]+)"[^}}\n]*specifier = "=={_VERSION}"'),
+)
+
+# The exact pins that quote a past measurement and install nothing, each as
+# its file, its distribution and the version it quotes, with its reason. A
+# registry whose home is this test, held both ways: each is found at its
+# site, and only the sites listed here are left out of the pins.
+_QUOTED_PINS = {
+    ("scripts/power_of_ten_requirements.txt", "mypy", "1.14.1"): (
+        "a comment naming the version the coding standard's record measured,"
+        " which decision 8's correction reads as no pin; the file is vendored"
+    ),
+}
 
 # A Python 3.1x minor, not inside a longer version: a tool's `30.13.0` is not
 # an interpreter. A patch release is counted under its minor, and only the
@@ -116,7 +133,7 @@ _MINOR = re.compile(r"(?<![0-9.])3\.(1[0-9])(?:\.[0-9]+)?(?![0-9]|\.[0-9])")
 # Read past before a minor is looked for: a URL, whose file names carry
 # their own versions, and a `version = "..."` value, which is a package's own
 # version in a lock or a `[project]` table, never an interpreter.
-_NOT_INTERPRETERS = re.compile(r'https?://\S+|\bversion = "[^"]*"')
+_NOT_INTERPRETERS = re.compile(r'https?://\S+|(?<![\w-])version = "[^"]*"')
 
 # Every place a Python minor is written, per file and per minor, keyed by the
 # number after `3.` (#56, ruling 8.2, which counts these under ruling 8.1).
@@ -124,7 +141,7 @@ _NOT_INTERPRETERS = re.compile(r'https?://\S+|\bversion = "[^"]*"')
 # is a superset, read by pattern: a few mentions are facts about Python or
 # about another project rather than claims about this package, and they are
 # counted with the rest, since telling them apart is a reading. When the set
-# of interpreters moves, every file here states it.
+# of interpreters moves, every file here is one to read.
 _EXPECTED_INTERPRETERS: dict[str, dict[int, int]] = {
     # Vendored copies and a shared release script: `tomllib`'s minor and a
     # traceback's format, facts about Python.
@@ -143,7 +160,8 @@ _EXPECTED_INTERPRETERS: dict[str, dict[int, int]] = {
     ".github/workflows/release.yml": {12: 1, 13: 2},
     # The suite's command and the prose that names its two interpreters.
     "CONTRIBUTING.md": {12: 2, 13: 2},
-    # The suite's command, the stranger's contract command, and one more.
+    # The suite's command, the same suite with no project environment, and
+    # the producer's dry run.
     "README.md": {12: 3},
     # The floor, the classifiers, and the comments on them; the minors
     # outside the set are dagster's own range, quoted.
@@ -244,23 +262,29 @@ def test_the_pin_and_the_version_each_name_one_version() -> None:
     )
 
 
-def test_an_exact_tool_pin_is_written_in_one_file() -> None:
-    """A tool pinned exactly in a second file joins the count (ruling 8.1).
+def test_an_exact_tool_pin_is_written_at_one_site() -> None:
+    """A tool pinned exactly at a second site joins the count (ruling 8.1).
 
-    Read 2026-12-10, each exact tool pin was written once, so none is
-    counted (decision 8's correction). The counted values are left out:
-    the count holds them.
+    A second site is a second place, in the same file or another, `uv.lock`
+    among them. Read 2026-12-10, each exact tool pin was written once, so
+    none is counted (decision 8's correction). The counted values are left
+    out: the count holds them.
     """
 
-    files: dict[str, set[str]] = {}
+    sites: dict[str, list[str]] = {}
     for name, text in _texts():
-        for match in _EXACT_PIN.finditer(text):
-            distribution = match.group(1).lower().replace("_", "-")
-            if distribution not in (_RATION, _PACKAGE):
-                files.setdefault(distribution, set()).add(name)
-    twice = {pin: sorted(names) for pin, names in files.items() if len(names) > 1}
+        for pattern in _EXACT_PINS:
+            for match in pattern.finditer(text):
+                distribution = match.group(1).lower().replace("_", "-")
+                if distribution not in (_RATION, _PACKAGE):
+                    sites.setdefault(distribution, []).append(f"{name}: {match.group(2)}")
+    for name, distribution, version in _QUOTED_PINS:
+        site = f"{name}: {version}"
+        assert site in sites.get(distribution, []), f"no `{distribution}` quoted at {site}"
+        sites[distribution].remove(site)
+    twice = {pin: found for pin, found in sites.items() if len(found) > 1}
     assert not twice, (
-        f"an exact tool pin is written in more than one file: {twice}. Count its"
+        f"an exact tool pin is written at more than one site: {twice}. Count its"
         " sites and hold them to one version, as the `ration` pin's are."
     )
 
@@ -336,7 +360,7 @@ def test_the_interpreters_are_written_where_this_test_counts_them() -> None:
         "the places a Python minor is written moved, by file and by minor.\n"
         f"  expected: {_EXPECTED_INTERPRETERS}\n  found:    {found}\n"
         "Count them in `_EXPECTED_INTERPRETERS` in the same change. If the set"
-        " of interpreters moved, every file there states it."
+        " of interpreters moved, every file there is one to read."
     )
 
 
