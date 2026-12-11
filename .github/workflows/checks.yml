@@ -22,11 +22,13 @@ permissions:
   # agrees with a trailer claiming nothing.
   issues: read
 
-# The job names below are load-bearing. `markdown`, `closing keywords`,
-# `tests` and `adr preconditions` are required status checks, and a required
-# check is matched by its context string and nothing else. A rename does not
-# fail -- the check simply never reports, and a check that never reports never
-# passes, so every merge waits on a context nothing will ever send.
+# The job names below are load-bearing. Which of them are required status
+# checks is the organisation's rulesets' to say, not this file's:
+# `gh api repos/catincloud-labs/crosslink/rules/branches/main` reads them. A
+# required check is matched by its context string and nothing else. A rename
+# does not fail -- the check simply never reports, and a check that never
+# reports never passes, so every merge waits on a context nothing will ever
+# send.
 #
 # EVERY CHECK HERE RUNS FROM THIS REPOSITORY'S OWN TREE, with the token GitHub
 # gives the run and no other secret. The `check_*.py` guards under `scripts/`,
@@ -482,7 +484,7 @@ jobs:
   # which Dependabot's `pip` entry moves. A deviation is a `noqa` or
   # `type: ignore[code]` naming the rule with its reason on the same line, and
   # the check counts the adopted-code markers in each class and refuses a pull
-  # request that adds one. Advisory.
+  # request that adds one.
   power-of-ten:
     name: power of ten
     runs-on: ubuntu-latest
