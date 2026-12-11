@@ -59,6 +59,7 @@ import re
 import subprocess
 import textwrap
 from collections.abc import Iterator
+from datetime import date
 from functools import cache
 from pathlib import Path, PurePosixPath
 from types import ModuleType
@@ -106,6 +107,7 @@ _NOT_THE_PACKAGES = {
     "None": "Python's own constant",
     "str": "Python's own type",
     "to": "a key of dbt's `relationships` test",
+    "field": "a key of dbt's `relationships` test",
 }
 
 _FENCE = re.compile(r"^(```|~~~).*?^\1[ \t]*$", re.MULTILINE | re.DOTALL)
@@ -118,6 +120,9 @@ _SUFFIX = re.compile(r"\.(py|md|toml|yml|yaml|json|lock|txt|sh|cfg|ini)$")
 _SYMBOL = re.compile(r"\+?\s*([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)(?:\(.*\))?")
 #: A citation of code by line: `l.235` or `l.235-497`.
 _LINE_CITATION = re.compile(r"(?<![\w.])l\.\d+")
+#: What `_target` returns for a relative link that climbs above the root; no
+#: tracked path can be spelled so.
+_OUT_OF_TREE = "../"
 _COMMIT = re.compile(r"`[0-9a-f]{7,40}`")
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}\b")
 #: An inline link, with an optional `<...>` around its target and an optional
@@ -171,7 +176,7 @@ def _tracked() -> frozenset[str]:
     ).stdout.decode("utf-8")
     files = {name for name in listed.split("\0") if name}
     directories = {parent.as_posix() for name in files for parent in PurePosixPath(name).parents}
-    return frozenset(files | {d for d in directories if d != "."})
+    return frozenset(files | directories)
 
 
 def _in_tree(path: str) -> bool:
@@ -276,43 +281,85 @@ def _modules() -> dict[str, ModuleType]:
     return {name: importlib.import_module(f"crosslink.{name}") for name in names}
 
 
+#: What `_attribute` returns for a name the package does not define, apart
+#: from `None`, which a name the package defines may be bound to.
+_UNDEFINED = object()
+
+
+def _is_the_packages(found: object) -> bool:
+    return str(getattr(found, "__module__", "")).startswith("crosslink.")
+
+
+@cache
+def _defined_at_top(module: ModuleType) -> frozenset[str]:
+    """The names ``module``'s own source binds at its top level, by `def`,
+    `class` or assignment; a name it imports is another module's."""
+
+    bound: set[str] = set()
+    for node in ast.parse(inspect.getsource(module)).body:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            bound.add(node.name)
+        elif isinstance(node, ast.Assign | ast.AnnAssign):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            bound |= {name.id for target in targets for name in ast.walk(target) if isinstance(name, ast.Name)}
+    return frozenset(bound)
+
+
+def _members(cls: type) -> dict[str, object]:
+    """What a class of the package defines, and what it inherits from the
+    package's own classes: their attributes, annotations and dataclass
+    fields. Nothing it inherits from `object`, `str` or `Enum` is the
+    package's, and a dunder is read only where the package defines it as a
+    function, as `__post_init__`."""
+
+    members: dict[str, object] = dict(getattr(cls, "__dataclass_fields__", {}))
+    for base in [base for base in cls.__mro__ if _is_the_packages(base)]:
+        for name, found in vars(base).items():
+            if not name.startswith("__") or inspect.isfunction(found):
+                members.setdefault(name, found)
+        for name in vars(base).get("__annotations__", {}):
+            members.setdefault(name, cls)
+    return members
+
+
 @cache
 def _package_names() -> dict[str, object]:
-    """Each name the package defines or binds, with what it is: its modules,
-    every name in a module's namespace, and every member and dataclass field
-    of a class defined in the package. A superset, read so a name a row
-    writes bare, as `is_composite` beside `DeclaredKey.columns`, resolves."""
+    """Each name the package defines, with what it is: its modules, each name
+    a module's own source binds at its top level, and each member of a class
+    the package defines (#56, ruling 4.6). A row may write a member bare, as
+    `is_composite` beside `DeclaredKey.columns`."""
 
     names: dict[str, object] = {"crosslink": crosslink, **_modules()}
-    classes = []
     for module in _modules().values():
-        for name, found in vars(module).items():
-            names.setdefault(name, found)
-            if inspect.isclass(found) and found.__module__.startswith("crosslink."):
-                classes.append(found)
-    for cls in classes:
-        for member in [*dir(cls), *getattr(cls, "__dataclass_fields__", {})]:
-            names.setdefault(member, cls)
+        for name in _defined_at_top(module):
+            names.setdefault(name, getattr(module, name))
+    for found in list(names.values()):
+        if inspect.isclass(found) and _is_the_packages(found):
+            for member, value in _members(found).items():
+                names.setdefault(member, value)
     return names
 
 
+def _attribute(found: object, attribute: str) -> object:
+    """``attribute`` of ``found`` where the package defines it, else
+    `_UNDEFINED`."""
+
+    if isinstance(found, ModuleType):
+        return getattr(found, attribute) if attribute in _defined_at_top(found) else _UNDEFINED
+    if inspect.isclass(found) and _is_the_packages(found):
+        return _members(found).get(attribute, _UNDEFINED)
+    return _UNDEFINED
+
+
 def _resolves_as_symbol(dotted: str) -> bool:
-    """The first segment a name the package defines, the rest walked as
-    attributes or dataclass fields."""
+    """The first segment a name the package defines, each segment after it a
+    member the package defines on what the one before it names."""
 
     head, *rest = dotted.split(".")
-    if head not in _package_names():
-        return False
-    found = _package_names()[head]
+    found = _package_names().get(head, _UNDEFINED)
     for attribute in rest:
-        fields = getattr(found, "__dataclass_fields__", {})
-        if attribute in fields:
-            found = fields[attribute]
-        elif hasattr(found, attribute):
-            found = getattr(found, attribute)
-        else:
-            return False
-    return True
+        found = _attribute(found, attribute) if found is not _UNDEFINED else _UNDEFINED
+    return found is not _UNDEFINED
 
 
 def _table_lines(document: Path) -> Iterator[str]:
@@ -387,7 +434,8 @@ def _anchors(path: Path) -> set[str]:
 def _target(document: Path, link: str) -> str | None:
     """Where ``link`` lands, as a path from the root; `""` for a link this
     file does not read (another site, an issue, a comment); None for a link
-    into the tree it cannot place."""
+    into the tree at a ref other than `main`; and `_OUT_OF_TREE` for a
+    relative link that climbs above the root."""
 
     target = link.partition("#")[0]
     into_tree = _INTO_TREE.match(target)
@@ -397,7 +445,12 @@ def _target(document: Path, link: str) -> str | None:
         return None
     if re.match(r"[a-z][a-z0-9+.-]*:", link, re.IGNORECASE):
         return ""
-    return _relative(document, target) if target else _name(document)
+    if not target:
+        return _name(document)
+    relative = _relative(document, target)
+    if relative is None:
+        return _OUT_OF_TREE
+    return relative or "."
 
 
 def _broken_links(document: Path, text: str) -> list[str]:
@@ -418,6 +471,8 @@ def _broken_links(document: Path, text: str) -> list[str]:
             continue
         if target is None:
             broken.append(f"{link} (a link into the tree at a ref other than main)")
+        elif target == _OUT_OF_TREE:
+            broken.append(f"{link} (a relative link that climbs above the root)")
         elif not _in_tree(target):
             broken.append(f"{link} (no such file)")
         elif anchor and target.endswith(".md") and anchor not in _anchors(REPO / target):
@@ -462,6 +517,18 @@ def _header(text: str) -> list[tuple[str, str]]:
     return bullets
 
 
+def _opens_with_a_date(text: str) -> bool:
+    """Whether ``text`` opens with a calendar date, `YYYY-MM-DD`, that is one."""
+
+    if not _DATE.match(text):
+        return False
+    try:
+        date.fromisoformat(text[:10])
+    except ValueError:
+        return False
+    return True
+
+
 def _header_faults(document: Path, text: str) -> list[str]:
     """What is wrong with ``text``'s header, read as ``document``."""
 
@@ -480,7 +547,7 @@ def _header_faults(document: Path, text: str) -> list[str]:
     absent = [path for path in described if not _in_tree(path)]
     if not described or absent:
         faults.append(f"Describes names paths not in the tree: {absent or 'none at all'}")
-    if not _DATE.match(values["Reviewed"]):
+    if not _opens_with_a_date(values["Reviewed"]):
         faults.append("Reviewed does not open with a date")
     if _LINE_CITATION.search(_FENCE.sub("", text)) and not _COMMIT.search(values["Reviewed"]):
         faults.append("the page cites code by line, and Reviewed names no commit")

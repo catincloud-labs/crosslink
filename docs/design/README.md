@@ -36,9 +36,10 @@ indented two spaces:
   date, and one clause saying what that re-read covered. A page that cites
   code by line names the commit of this repository it was judged at, in
   backticks, and its line references read as true of that commit; on any
-  other page the commit is optional. It reads as *when the page was last judged*, never as *current*. A re-read
-  replaces the date and the clause with its own, and a change that did not
-  re-read the page does not re-stamp it.
+  other page the commit is optional. It reads as *when the page was last
+  judged*, never as *current*. A re-read replaces the date and the clause
+  with its own, and a change that did not re-read the page does not
+  re-stamp it.
 
 ## When the code a page describes moves
 
