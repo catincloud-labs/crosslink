@@ -151,3 +151,8 @@ include = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# A marker that is used and not registered is an error, not a warning: a
+# misspelt marker otherwise marks nothing and the run stays green (#56,
+# ruling 6.2). The suite uses only pytest's own markers, so none is
+# registered here.
+addopts = ["--strict-markers"]
