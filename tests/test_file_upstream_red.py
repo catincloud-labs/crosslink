@@ -16,9 +16,9 @@ observe. What is shown:
 - a new red files one issue, under `upstream:dbt` and `area:ci`; a red whose
   key is already open files nothing; and a run holding an open finding and a
   new one files the new one alone;
-- it fails closed: a red step with no junit files under the fail-closed key,
-  and a `gh` that cannot read or write issues, or answers what is not a list
-  of issues, ends the run non-zero;
+- it fails closed: a red step with no junit, or a junit with nothing red in
+  it, files under the fail-closed key, and a `gh` that cannot read or write
+  issues, or answers what is not a list of issues, ends the run non-zero;
 - a body over GitHub's limit drops the full reports and keeps every key, and
   a repository without `area:ci` still gets its issue;
 - the title passes this repository's title rule, judged by the vendored
@@ -35,6 +35,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from types import ModuleType
 from typing import Any
+
+import pytest
 
 import dbt_spelling
 
@@ -158,10 +160,23 @@ def test_a_new_finding_beside_an_open_one_files_the_new_one_alone(tmp_path):
     assert "::one -->" not in new and "::one -->" in tracked
 
 
-def test_a_red_step_with_no_junit_files_under_the_fail_closed_key(tmp_path):
+def _passing(tmp_path: Path) -> Path:
+    path = tmp_path / "passing.xml"
+    path.write_text('<testsuite><testcase classname="c" name="test_ok"/></testsuite>', encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize(
+    "junit",
+    [
+        pytest.param(lambda tmp_path: tmp_path / "absent.xml", id="no junit file"),
+        pytest.param(_passing, id="a junit with nothing red"),
+    ],
+)
+def test_a_red_step_with_no_failing_test_files_under_the_fail_closed_key(tmp_path, junit):
     gh = Gh()
 
-    assert _run(tmp_path, tmp_path / "absent.xml", gh) == 0
+    assert _run(tmp_path, junit(tmp_path), gh) == 0
     (body,) = gh.bodies
     assert f"<!-- {filer.KEY_MARKER} {filer.NO_RESULTS_KEY} -->" in body
 
@@ -210,10 +225,11 @@ def test_a_repository_without_the_area_label_still_gets_its_issue(tmp_path):
 
 def test_each_title_the_filer_writes_passes_the_title_rule(tmp_path):
     many = [_finding(*(f"finding {index}" for index in range(30)))]
+    long = [("test_every_key_the_schemas_allow_where_a_kept_key_is_read_is_on_a_list", "failure", "AssertionError: x")] * 2
     fetch = [("test_a", "error", "dbt_spelling.FetchFailed: pin 'latest': r p at abc: 404")]
     written = [
         filer.title(filer.classify(filer.parse_junit(_junit(tmp_path, cases))))
-        for cases in (many, fetch, [_finding("one")])
+        for cases in (many, long, fetch, [_finding("one")])
     ]
     written.append(filer.title(filer.parse_junit(tmp_path / "absent.xml")))
 
