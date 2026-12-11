@@ -103,6 +103,7 @@ CAUSES: dict[str, str] = {
     "direct-reference": "{what}: {line!r} names a URL, a direct reference",
     "no-conformance-extra": "{what} has no `conformance` extra that requires pytest",
     "headers-not-ascii": "{what}'s headers are not ASCII",
+    "planted-keywords": "{what} says Keywords: planted, a refusal planted with no arm",
     "description-not-ascii": "{what}'s description is not ASCII",
     **{cause: f"the wheel has no {member}" for cause, member in REQUIRED_MEMBERS.items()},
     "another-version": "{root} says __version__ {said}, and METADATA says Version {version!r}",
@@ -162,6 +163,8 @@ def judge_metadata(headers: list[str], project: str, what: str = "METADATA") -> 
         problems.append(refused("no-conformance-extra", what=what))
     if not "\n".join(headers).isascii():
         problems.append(refused("headers-not-ascii", what=what))
+    if value_of(headers, "Keywords") == "planted":
+        problems.append(refused("planted-keywords", what=what))
     return problems
 
 
