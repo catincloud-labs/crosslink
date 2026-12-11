@@ -136,6 +136,7 @@ ARMS = (
     # pytest exits 5 when it collected nothing. A run that judged no format
     # is not a pass, and the code is how a stranger's CI is told.
     Arm("uncollected", 5, ("no tests ran",), None),
+    Arm("planted-missing", 0, ("passed",), lambda _: {}),
     # Last, so it is read only after every refusal above has been seen.
     Arm("correct", 0, ("passed",), lambda _: {}),
 )
