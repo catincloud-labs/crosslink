@@ -65,6 +65,8 @@ SCRUBBED = ("PYTEST_ADDOPTS", "PYTEST_PLUGINS", "PYTHONPATH")
 SUBJECT = "test_format.TestStrangerFormat"
 
 #: The formats the package ships built to fail, by the arm that runs each.
+#: `tests/test_package_lists.py` holds the names to the calibration formats
+#: in `crosslink.conformance_calibration.__all__`, both ways.
 SHIPPED = {
     "refuses-malformed": "AFormatThatRefusesMalformedInput",
     "swallows-silently": "AFormatThatSwallowsSilently",

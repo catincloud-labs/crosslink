@@ -468,9 +468,11 @@ jobs:
   # load by a name computed at run time. The vendored copies under `scripts/`
   # are class B, named one by one in `--class-b` below, because the rest of
   # that directory is this repository's own code: ceiling 15, 60 statements,
-  # the type checker's default. A copy that misses a class B ceiling is fixed
-  # at its source, never here. Every other file is class C at ceiling 15
-  # without being named, a vendored self-test (`test_*.py`) among them.
+  # the type checker's default. `tests/test_package_lists.py` holds the list
+  # to the `scripts/check_*.py` files, both ways. A copy that misses a class B
+  # ceiling is fixed at its source, never here. Every other file is class C at
+  # ceiling 15 without being named, a vendored self-test (`test_*.py`) among
+  # them.
   # `power-of-ten.json` at the root names the suite checks that read rules 3
   # and 5 for `src`, and the checker refuses the tree when a named check does
   # not resolve. Nothing is installed for the type checker, so it reads the

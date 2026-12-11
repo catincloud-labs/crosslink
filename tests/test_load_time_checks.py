@@ -48,7 +48,8 @@ class Plant(NamedTuple):
     message: str
 
 
-# Every module in the package declares `__all__`, and each checks it.
+# Every module in the package declares `__all__`, and each checks it. Held to
+# the modules under `src/crosslink` by the last case below (#56, ruling 6.2).
 _EXPORTING = (
     "__init__", "conformance", "conformance_calibration", "context", "dbt",
     "declarations", "deliver", "delta", "findings", "generate", "model",
@@ -247,3 +248,13 @@ def test_every_load_time_check_in_src_has_a_plant() -> None:
     for plant in PLANTS:
         planted.setdefault(plant.module, set()).add(plant.message)
     assert raised == planted
+
+
+def test_exporting_names_every_module_under_src() -> None:
+    modules = {
+        path.relative_to(PACKAGE).with_suffix("").as_posix()
+        for path in PACKAGE.rglob("*.py")
+    }
+    # The positive control: a walk that found nothing would match an empty list.
+    assert len(modules) > 5, modules
+    assert sorted(_EXPORTING) == sorted(modules)
