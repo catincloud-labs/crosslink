@@ -71,8 +71,8 @@ on:
     # Daily. The hour is a request, not a promise: GitHub can delay a
     # schedule event or drop it, and bounds neither. Green is reported
     # nowhere, so a dropped run reads as a quiet day; the `schedule state`
-    # job in `checks.yml` reads this workflow's state and its latest run on
-    # every pull request (#48, ruling 9.5).
+    # job in `checks.yml` reads this workflow's state and its latest
+    # scheduled run on every pull request (#48, rulings 9.5 and 9.6).
     - cron: "23 6 * * *"
   workflow_dispatch:
     inputs:

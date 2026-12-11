@@ -435,9 +435,11 @@ jobs:
   # repository activity has occurred in 60 days, and names no notice; a
   # disabled schedule files nothing, which is also what a quiet dbt looks
   # like. So every pull request reads `.github/workflows/dbt-newest.yml`'s
-  # `state` and the time of its latest run, and this job is red when the
-  # state is not `active` or no run has been created in two days. A read that
-  # fails is red too. `scripts/schedule_state.py` says how, and is this
+  # `state` and the time of its latest scheduled run, and this job is red
+  # when the state is not `active` or no scheduled run has been created in
+  # two days. A dispatch never counts, since it shows nothing about whether
+  # the schedule fires (#48, ruling 9.6), so the job is red until the first
+  # scheduled run. A read that fails is red too. `scripts/schedule_state.py` says how, and is this
   # tree's own. Advisory: making it required is an organisation ruleset's.
   # `actions: read` is what the workflows API needs, and all it is granted.
   schedule-state:

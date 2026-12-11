@@ -16,8 +16,12 @@ so without this the daily run could stop unseen. A disable shows on the first
 pull request after it.
 
 **Red** when the workflow's `state`, as the workflows API reports it, is not
-`active`, or when no run of it, of any event, has been created in the last
-`MAX_AGE`. A workflow with no run on record has had none in that window.
+`active`, or when no scheduled run of it has been created in the last
+`MAX_AGE` (#48, ruling 9.6). Only a run of the `schedule` event counts: a
+dispatch, forced reds included, shows nothing about whether the schedule
+fires. A workflow with no scheduled run on record has had none in that
+window, so the job is red on the pull request that adds the workflow and
+after the merge until its first scheduled run.
 
 **Fail closed.** A read that fails, or answers what is not the shape read
 here, is red, naming what could not be read: a token that cannot see the
@@ -50,6 +54,9 @@ MAX_AGE = timedelta(days=2)
 #: The one `state` the workflows API reports for a workflow that runs.
 ACTIVE = "active"
 
+#: The only event whose runs count (#48, ruling 9.6).
+EVENT = "schedule"
+
 GhRunner = Callable[[Sequence[str]], str]
 
 
@@ -60,9 +67,11 @@ def judge(state: str, latest_run: datetime | None, now: datetime) -> list[str]:
     if state != ACTIVE:
         reasons.append(f"its state is {state!r}, not {ACTIVE!r}")
     if latest_run is None:
-        reasons.append("no run of it is on record")
+        reasons.append(f"no run of it by the {EVENT!r} event is on record")
     elif now - latest_run > MAX_AGE:
-        reasons.append(f"its latest run was created at {latest_run.isoformat()}, more than {MAX_AGE} before {now.isoformat()}")
+        reasons.append(
+            f"its latest {EVENT!r} run was created at {latest_run.isoformat()}, more than {MAX_AGE} before {now.isoformat()}"
+        )
     return reasons
 
 
@@ -91,12 +100,13 @@ def _when(value: Any, what: str) -> datetime:
 
 
 def read(gh: GhRunner, repo: str, workflow: str) -> tuple[str, datetime | None]:
-    """The workflow's `state` and when its latest run was created, if it has one."""
+    """The workflow's `state` and when its latest scheduled run was created,
+    if it has one."""
 
     found = _object(gh(["api", f"repos/{repo}/actions/workflows/{workflow}"]), "the workflow")
     if not isinstance(found.get("state"), str):
         raise SystemExit(f"the workflow answered no state: {sorted(found)}")
-    runs = _object(gh(["api", f"repos/{repo}/actions/workflows/{workflow}/runs?per_page=1"]), "its runs")
+    runs = _object(gh(["api", f"repos/{repo}/actions/workflows/{workflow}/runs?event={EVENT}&per_page=1"]), "its runs")
     listed = runs.get("workflow_runs")
     if not isinstance(listed, list) or not isinstance(runs.get("total_count"), int):
         raise SystemExit(f"its runs answered no list of runs and no count: {sorted(runs)}")
@@ -123,7 +133,7 @@ def main(argv: Sequence[str] | None = None, gh: GhRunner = _gh, now: datetime | 
         print(f"::error::{args.workflow}: {reason}", file=sys.stderr)
     if reasons:
         return 1
-    print(f"{args.workflow}: state {state}, latest run created at {latest.isoformat() if latest else '-'}")
+    print(f"{args.workflow}: state {state}, latest {EVENT!r} run created at {latest.isoformat() if latest else '-'}")
     return 0
 
 

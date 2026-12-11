@@ -279,9 +279,10 @@ after the block.
   time, each waited for (#48, ruling 9.2).
   - The `schedule state` job in `checks.yml` reads the workflow's `state` and
     its latest run on every pull request, through `scripts/schedule_state.py`,
-    also this tree's own, and is red when the state is not `active` or no run
-    has been created in two days. It is advisory: making it required is an
-    organisation ruleset's (#48, ruling 9.5).
+    also this tree's own, and is red when the state is not `active` or no
+    scheduled run has been created in two days; a dispatch never counts. It
+    is advisory: making it required is an organisation ruleset's (#48,
+    rulings 9.5 and 9.6).
 - **The release path is `.github/workflows/publish.yml`, and nothing uploads
   from a private repository.** That file's name and its upload jobs'
   environments, `pypi` and `testpypi`, are what the trusted publishers on PyPI
