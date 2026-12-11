@@ -260,8 +260,8 @@ jobs:
   # setup. The lock stays `--frozen`, so this run resolves the same pins as
   # `tests` on a different Python.
   #
-  # Whether `tests (3.13)` can stop a merge is the rulesets' to say, read by
-  # the command the comment on `tests` gives.
+  # Whether `tests (3.13)` can stop a merge is the rulesets' to say:
+  # `gh api repos/catincloud-labs/crosslink/rules/branches/main` reads them.
   tests-3-13:
     name: tests (3.13)
     runs-on: ubuntu-latest
