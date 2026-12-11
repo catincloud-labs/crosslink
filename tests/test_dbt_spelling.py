@@ -38,8 +38,9 @@ read side of the comparison #48's decision 4 rules:
   `newest` field says, and a ref a dispatch gives is read in its place.
 
 **It needs the network**, for the pinned files, and runs in the `tests` job,
-which is required, so it is required with no ruleset change (#48, ruling
-9.3). Without the network the fixture that fetches raises `FetchFailed`,
+so it is held to whatever the rulesets require of `tests` with no ruleset
+change (#48, ruling 9.3), which
+`gh api repos/catincloud-labs/crosslink/rules/branches/main` reads. Without the network the fixture that fetches raises `FetchFailed`,
 naming the pin, and every case that reads a pinned file errors; nothing
 skips (#48, ruling 10.4). Nothing of dbt's is tracked here (ruling 10.1).
 `.github/workflows/dbt-newest.yml` runs this file daily against the newest

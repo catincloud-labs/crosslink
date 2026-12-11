@@ -1,6 +1,6 @@
 # Copyright 2026 David Anaya
 # SPDX-License-Identifier: Apache-2.0
-"""The advisory job on the daily run's schedule (#48, rulings 9.5 and 9.6; #54).
+"""The job that reads the daily run's schedule (#48, rulings 9.5 and 9.6; #54).
 
 `scripts/schedule_state.py` reads `.github/workflows/dbt-newest.yml`'s
 `state` and the time of its latest run, and is red when the state is not

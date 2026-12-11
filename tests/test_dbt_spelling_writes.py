@@ -26,7 +26,9 @@ check here runs dbt (#48, rulings 2.6 and 4). Nor does it read the builders'
 output any other way than as YAML.
 
 **It needs the network**, for the pinned schemas, and runs in the `tests`
-job, which is required (#48, ruling 9.3). Without the network the fixture that
+job, so it is held to whatever the rulesets require of `tests` (#48, ruling
+9.3), which `gh api repos/catincloud-labs/crosslink/rules/branches/main`
+reads. Without the network the fixture that
 fetches raises `FetchFailed`, naming the pin, and every case that validates
 errors; nothing skips (#48, ruling 10.4). The validator is `jsonschema`, a
 floor in the `test` extra (#48, ruling 10.2).

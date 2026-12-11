@@ -28,10 +28,11 @@ here, is red, naming what could not be read: a token that cannot see the
 workflow gets the same refusal as a workflow that is not there, and neither
 is a schedule shown to be running.
 
-**Advisory.** The job is not a required check; making it one is an
-organisation ruleset's (#48, ruling 9.5). It reads with the run's own token,
-and the job is granted `contents: read` for the checkout and `actions: read`
-for the workflows API, and nothing else.
+**The rulesets and the token.** Whether the job can stop a merge is the
+organisation's rulesets' to say (#48, ruling 9.5), and
+`gh api repos/catincloud-labs/crosslink/rules/branches/main` reads them. It
+reads with the run's own token, and the job is granted `contents: read` for
+the checkout and `actions: read` for the workflows API, and nothing else.
 
 `judge` is a pure function of what is read, and `main` takes `gh` as a
 callable, so `tests/test_schedule_state.py` shows each arm against a `gh` it
