@@ -8,8 +8,8 @@ in `src/crosslink` (#56, ruling 7.3), and each document's statement of it is
 a copy. This file holds the copies:
 
   - the table under *What the comparer and the producer write* in
-    `README.md`, both ways (ruling 4.2): each row states the value its
-    constant holds, and each public string constant of the modules that
+    `README.md`, both ways (rulings 4.2 and 4.7): each row states the value
+    its constant holds, and each public string constant of the modules that
     write a line has a row, or is in `_NOT_TABLED` with its reason;
   - the codes `SECURITY.md` and `docs/design/write-path.md` name in
     backticks, fenced blocks included, one way (ruling 8.2): each is a value
@@ -45,7 +45,8 @@ _HEADING = "## What the comparer and the producer write"
 #: Public string constants of `_WRITERS` that are not a value a line
 #: carries, each with what it is instead. Held both ways: each is such a
 #: constant, and none has a row. A registry, whose home is this file (#56,
-#: ruling 4.6's pattern, applied to the table ruling 4.2 adds).
+#: ruling 4.7,
+#: https://github.com/catincloud-labs/crosslink/issues/56#issuecomment-7607061084).
 _NOT_TABLED = {
     "serve.DEFAULT_BIND": "the address the comparer binds by default, a deployer's name held below",
     "serve.LEDGER_SUFFIX": "the suffix of the ledger file's name, which no line carries",
