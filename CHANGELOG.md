@@ -14,7 +14,7 @@ written.
 ## `AGENTS.md`, *Registries*, its lead
 
 Read 2026-12-11 against `main` at `b1496c0`, in the change that builds #56's
-ruling 8.8 (refs #56). Each of #56's sub-issues had merged, so the clause
+ruling 8.8 (refs #56). Each of #56's sub-issues had closed, so the clause
 saying some had not landed was false. The sentence was rewritten to say that
 each has landed. It read:
 

@@ -592,11 +592,13 @@ def _parser_flags(command: str) -> set[str]:
 def _named_flags(name: str, text: str) -> list[tuple[str | None, str, str]]:
     """Each flag `text` names, as the command it is read for, the flag and where.
 
-    A flag on a fenced command line after `-m crosslink.<command>` is that
-    command's, read as the whole token, so one written `--flag=value` there
-    reads red. A flag a backticked span opens with is read for the command
-    last mentioned before it, or for none before any mention; a flag left to
-    another tool is not returned.
+    A flag on a command line after `-m crosslink.<command>`, a fenced line
+    or a backticked span, is that command's, read as the whole token, so one
+    written `--flag=value` there reads red. A flag a backticked span opens
+    with is read for the command last mentioned before it, or for none
+    before any mention. A flag left to another tool is not returned, in
+    whatever context it is named: `_OTHER_TOOLS_FLAGS` keeps those names out
+    of both parsers instead.
     """
 
     named: list[tuple[str | None, str, str]] = []
@@ -609,17 +611,24 @@ def _named_flags(name: str, text: str) -> list[tuple[str | None, str, str]]:
             command = match.group(1) or match.group(2)
         elif match.group(1) not in _OTHER_TOOLS_FLAGS:
             named.append((command, match.group(1), f"{name}:{line}"))
-    for block in re.findall(r"^```[^\n]*\n(.*?)^```", text, flags=re.M | re.S):
-        for logical in block.replace("\\\n", " ").splitlines():
-            tokens = logical.split()
-            for index, token in enumerate(tokens[1:], start=1):
-                found = re.fullmatch(r"crosslink\.(serve|produce)", token)
-                if found and tokens[index - 1] == "-m":
-                    named.extend(
-                        (found.group(1), flag, f"{name}, a command line")
-                        for flag in tokens[index + 1:]
-                        if flag.startswith("--")
-                    )
+    lines = [
+        *(
+            logical
+            for block in re.findall(r"^```[^\n]*\n(.*?)^```", text, flags=re.M | re.S)
+            for logical in block.replace("\\\n", " ").splitlines()
+        ),
+        *re.findall(r"`([^`\n]+)`", _outside_fences(text)),
+    ]
+    for logical in lines:
+        tokens = logical.split()
+        for index, token in enumerate(tokens[1:], start=1):
+            found = re.fullmatch(r"crosslink\.(serve|produce)", token)
+            if found and tokens[index - 1] == "-m":
+                named.extend(
+                    (found.group(1), flag, f"{name}, a command line")
+                    for flag in tokens[index + 1:]
+                    if flag.startswith("--")
+                )
     return named
 
 
@@ -668,7 +677,10 @@ def test_every_statement_of_the_ledger_suffix_is_the_comparers() -> None:
     """The ledger suffix against `LEDGER_SUFFIX` (#56, ruling 8.8).
 
     A statement is a backticked span of a dot and one word, such as a
-    suffix, in a paragraph or a list item that speaks of a ledger.
+    suffix, in a paragraph or a list item that speaks of a ledger. A suffix
+    written inside a longer span, such as a whole file name, is not read: a
+    span that only ends in a suffix would read the baseline's own file name
+    as one.
     """
 
     stated: list[tuple[str, str]] = []

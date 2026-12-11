@@ -697,7 +697,8 @@ which take dagster-dex's rule.
   a copy.** It takes no form of its own, and is held as *Copies* below says.
   - **A departure from dagster-dex,** whose ruling 2.10, as its section
     *Registries* at `2ba28ee` writes it, holds a docstring a reader meets
-    apart from its constant a copy, even in the file that holds it: here a
+    apart from its constant a copy, even in the file that holds it, and a
+    comment part of the home only on the home's own lines: here a
     docstring or comment under `src/`, `scripts/` or `.github/` that
     restates a registry's value is read by a person in the change that moves
     its subject, as a design page's prose is, and is not a copy a test holds
