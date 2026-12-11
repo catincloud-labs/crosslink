@@ -244,9 +244,9 @@ after the block.
     tracked `.githooks/commit-msg` whose index mode is not `100755`, the mode
     git on Linux and macOS needs to run it.
 - **Markdown is linted** by the `markdown` job with
-  `.github/markdownlint.json`, passed by path. Two rules are off, both
-  deliberately: `MD013` (line length) and `MD041` (first line must be a
-  top-level heading). `MD041` is off because the GitHub templates under
+  `.github/markdownlint.json`, passed by path. Which rules are off is read
+  in that file, and each is off deliberately. `MD041` (first line must be a
+  top-level heading) is off because the GitHub templates under
   `.github/` correctly do not start with an H1 - the PR or issue title is the
   heading - and that is the shape GitHub expects, not a defect to fix. A
   `.markdownlint.json` at the root would not be read: the config is named on
@@ -622,9 +622,8 @@ control's arms and a contract's stated refusals are counted by clause.
 How this repository keeps its registries: the lists, values and tables it
 keeps by hand. Each rule below was ruled on #56 and links to its ruling,
 which holds the reasoning; nothing here restates it. The builds that bring
-the tree to these rules are #56's sub-issues, and some have not landed: a
-rule whose build has not landed says what the tree is brought to, and is not
-a reading of it.
+the tree to these rules are #56's sub-issues, and each has landed. A ruling
+given after them is built by a change that cites it.
 
 The model is dagster-dex's section *Registries* at `2ba28ee`. Its rulings on
 catincloud-labs/dagster-dex#249 count here where their reason holds for this
@@ -696,6 +695,14 @@ which take dagster-dex's rule.
 - **No registry file ships in the wheel or the sdist.**
 - **A statement of a fact whose home is elsewhere, in prose or in a table, is
   a copy.** It takes no form of its own, and is held as *Copies* below says.
+  - **A departure from dagster-dex,** whose ruling 2.10, as its section
+    *Registries* at `2ba28ee` writes it, holds a docstring a reader meets
+    apart from its constant a copy, even in the file that holds it, and a
+    comment part of the home only on the home's own lines: here a
+    docstring or comment under `src/`, `scripts/` or `.github/` that
+    restates a registry's value is read by a person in the change that moves
+    its subject, as a design page's prose is, and is not a copy a test holds
+    ([ruling 8.9](https://github.com/catincloud-labs/crosslink/issues/56#issuecomment-7626992711)).
 
 ### How a registry reaches its readers
 

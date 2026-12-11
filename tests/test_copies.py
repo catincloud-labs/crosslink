@@ -27,6 +27,20 @@ Ruling 8.2 disposes of the copies this file holds:
   - the statuses `docs/adr/0000-template.md` offers are exactly
     `VALID_STATUSES` in `scripts/adr_preconditions.py`.
 
+Ruling 8.8 disposes of the copies the census met at #56's close, and this
+file holds those it gives a test:
+
+  - each command-line flag `README.md`, `SECURITY.md` or `AGENTS.md` names
+    for `crosslink.serve` or `crosslink.produce` is one that command's parser
+    defines, read off the parser itself, and each statement there of the
+    ledger suffix is `LEDGER_SUFFIX`. One way, document to code: a document
+    need not name every flag;
+  - the template's section heading and its `Implementable now:` line, and
+    `README.md`'s statement of the section, are `SECTION` and
+    `IMPLEMENTABLE` in `scripts/adr_preconditions.py`;
+  - the distribution's name and the extras' names, wherever `README.md`
+    states them, are the ones `pyproject.toml` declares.
+
 Every tracked file that reads as text is scanned, not a list of the files
 expected to hold a site, so a site added to a file nobody thought of is
 found. The history homes are left out: `CHANGELOG.md` and any tracked
@@ -36,6 +50,7 @@ verbatim, so an entry naming an old version stays true and is not a site.
 
 from __future__ import annotations
 
+import argparse
 import ast
 import functools
 import re
@@ -45,6 +60,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 
 from crosslink import produce, serve
@@ -443,14 +459,20 @@ def test_provenance_names_exactly_the_modules() -> None:
     )
 
 
-def _valid_statuses() -> set[str]:
+def _adr_constant(name: str) -> Any:
+    """A literal `scripts/adr_preconditions.py` assigns to `name`."""
+
     tree = ast.parse((ROOT / "scripts" / "adr_preconditions.py").read_text(encoding="utf-8"))
     for node in tree.body:
         if isinstance(node, ast.Assign) and any(
-            isinstance(t, ast.Name) and t.id == "VALID_STATUSES" for t in node.targets
+            isinstance(t, ast.Name) and t.id == name for t in node.targets
         ):
-            return set(ast.literal_eval(node.value))
-    raise AssertionError("`scripts/adr_preconditions.py` assigns no `VALID_STATUSES`")
+            return ast.literal_eval(node.value)
+    raise AssertionError(f"`scripts/adr_preconditions.py` assigns no `{name}`")
+
+
+def _valid_statuses() -> set[str]:
+    return set(_adr_constant("VALID_STATUSES"))
 
 
 def test_the_adr_template_offers_exactly_the_valid_statuses() -> None:
@@ -463,3 +485,262 @@ def test_the_adr_template_offers_exactly_the_valid_statuses() -> None:
     assert sorted(offered) == sorted(_valid_statuses()), (
         f"the template offers {offered}; `VALID_STATUSES` is {sorted(_valid_statuses())}"
     )
+
+
+def _outside_fences(text: str) -> str:
+    """`text` with every fenced block's lines, fences included, left out."""
+
+    kept: list[str] = []
+    inside = False
+    for line in text.splitlines():
+        if line.lstrip().startswith("```"):
+            inside = not inside
+        elif not inside:
+            kept.append(line)
+    return "\n".join(kept)
+
+
+def test_the_adr_template_writes_the_section_and_the_line_the_check_reads() -> None:
+    """The template's two markers against the check's (#56, ruling 8.8).
+
+    A record is copied from the template, and `adr_preconditions.py` finds
+    its section by `SECTION` and its live half by `IMPLEMENTABLE`, so a
+    template that drifts from either writes records the check reads as
+    having no section, or no live half.
+    """
+
+    template = _outside_fences((ROOT / "docs" / "adr" / "0000-template.md").read_text(encoding="utf-8"))
+    headings = re.findall(r"^## (.+?)\s*$", template, flags=re.M)
+    section = _adr_constant("SECTION")
+    assert section in headings, f"the template's headings are {headings}; `SECTION` is {section!r}"
+    lines = re.findall(r"^\*\*([^*]+:)\*\*", template, flags=re.M)
+    assert lines == [_adr_constant("IMPLEMENTABLE")], (
+        f"the template's lines led by a bold label are {lines}; `IMPLEMENTABLE` is"
+        f" {_adr_constant('IMPLEMENTABLE')!r}"
+    )
+
+
+def test_the_readme_states_the_section_the_check_reads() -> None:
+    """`README.md`'s *Records* against `SECTION` (#56, ruling 8.8).
+
+    Every heading `README.md` quotes in a backticked span is a statement of
+    the section, the one heading it has reason to quote.
+    """
+
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    stated = re.findall(r"`(##[^`]*)`", readme)
+    assert stated, "`README.md` quotes no heading: the read is blind"
+    wrong = [span for span in stated if span != f"## {_adr_constant('SECTION')}"]
+    assert not wrong, f"`README.md` states the section as {wrong}; `SECTION` is {_adr_constant('SECTION')!r}"
+
+
+# The documents whose statements of the two commands' flags and of the ledger
+# suffix ruling 8.8 holds. `docs/design/write-path.md` states them too, and
+# is read by a person in the change that moves its subject (ruling 8.9).
+_COMMAND_DOCUMENTS = ("README.md", "SECURITY.md", "AGENTS.md")
+
+# The flags these documents name in a backticked span of their own that are
+# another tool's, each with whose. A registry whose home is this test (#56,
+# ruling 8.8), held both ways: each is named in one of the documents, and
+# neither parser defines it, so an entry can neither go stale nor hide a
+# flag of the two commands.
+_OTHER_TOOLS_FLAGS = {
+    "--admin": "`gh pr merge`'s, in `AGENTS.md`'s merge rule",
+    "--jq": "`gh api`'s, in `AGENTS.md`'s merge rule",
+    "--repo": "`gh`'s, in `AGENTS.md`'s workstation rules",
+    "--self-test": "the mode a vendored check script runs its own cases in",
+    "--arms": "`.github/release/check-dist.py`'s self-check",
+    "--with": "`uv run`'s, in `README.md`'s *Running the tests*",
+}
+
+# A mention of one of the two commands, which the flags after it, up to the
+# next mention, are named for: `crosslink.serve`, or a backticked
+# `produce.resolve`, say.
+_COMMAND_MENTION = re.compile(r"crosslink\.(serve|produce)\b|`(serve|produce)\.\w+`")
+
+# A backticked span that opens with a flag, which it captures.
+_FLAG_SPAN = re.compile(r"`(--[A-Za-z0-9][\w-]*)(?:[ =][^`]*)?`")
+
+
+class _Built(Exception):
+    """Raised in place of parsing, carrying the parser a `main` built."""
+
+    def __init__(self, parser: argparse.ArgumentParser) -> None:
+        super().__init__(parser.prog)
+        self.parser = parser
+
+
+def _parser_flags(command: str) -> set[str]:
+    """The option strings the parser `crosslink.<command>`'s `main` builds.
+
+    `main` is run with its parsing replaced by a raise that carries the
+    parser, so the flags are read off the parser the command line meets,
+    not off its source, and nothing runs past the parse.
+    """
+
+    def built(self: argparse.ArgumentParser, *args: object, **kwargs: object) -> None:
+        raise _Built(self)
+
+    module = {"serve": serve, "produce": produce}[command]
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(argparse.ArgumentParser, "parse_args", built)
+        with pytest.raises(_Built) as caught:
+            module.main([])
+    return {flag for action in caught.value.parser._actions for flag in action.option_strings}
+
+
+def _named_flags(name: str, text: str) -> list[tuple[str | None, str, str]]:
+    """Each flag `text` names, as the command it is read for, the flag and where.
+
+    A flag on a command line after `-m crosslink.<command>`, a fenced line
+    or a backticked span, is that command's, read as the whole token, so one
+    written `--flag=value` there reads red. A flag a backticked span opens
+    with is read for the command last mentioned before it, or for none
+    before any mention. A flag left to another tool is not returned, in
+    whatever context it is named: `_OTHER_TOOLS_FLAGS` keeps those names out
+    of both parsers instead.
+    """
+
+    named: list[tuple[str | None, str, str]] = []
+    command: str | None = None
+    for match in sorted(
+        [*_COMMAND_MENTION.finditer(text), *_FLAG_SPAN.finditer(text)], key=lambda m: m.start()
+    ):
+        line = text.count("\n", 0, match.start()) + 1
+        if match.re is _COMMAND_MENTION:
+            command = match.group(1) or match.group(2)
+        elif match.group(1) not in _OTHER_TOOLS_FLAGS:
+            named.append((command, match.group(1), f"{name}:{line}"))
+    lines = [
+        *(
+            logical
+            for block in re.findall(r"^```[^\n]*\n(.*?)^```", text, flags=re.M | re.S)
+            for logical in block.replace("\\\n", " ").splitlines()
+        ),
+        *re.findall(r"`([^`\n]+)`", _outside_fences(text)),
+    ]
+    for logical in lines:
+        tokens = logical.split()
+        for index, token in enumerate(tokens[1:], start=1):
+            found = re.fullmatch(r"crosslink\.(serve|produce)", token)
+            if found and tokens[index - 1] == "-m":
+                named.extend(
+                    (found.group(1), flag, f"{name}, a command line")
+                    for flag in tokens[index + 1:]
+                    if flag.startswith("--")
+                )
+    return named
+
+
+def test_every_flag_the_documents_name_is_one_its_command_defines() -> None:
+    """Document to code, one way (#56, ruling 8.8).
+
+    Each flag named for `crosslink.serve` or `crosslink.produce` is one that
+    command's parser defines. A flag named before either is mentioned is
+    read for neither, and reads red unless it is another tool's. A flag in
+    prose with no backticks around it is not read.
+    """
+
+    flags = {command: _parser_flags(command) for command in ("serve", "produce")}
+    named = [
+        entry
+        for document in _COMMAND_DOCUMENTS
+        for entry in _named_flags(document, (ROOT / document).read_text(encoding="utf-8"))
+    ]
+    assert named, "the documents name no flag: the read is blind"
+    wrong = [
+        f"{where}: {flag} for {command or 'no command'}"
+        for command, flag, where in named
+        if command is None or flag not in flags[command]
+    ]
+    assert not wrong, (
+        f"a document names a flag its command does not define: {wrong}. The"
+        f" parsers define {flags}. A flag another tool owns goes in"
+        " `_OTHER_TOOLS_FLAGS`, with whose it is."
+    )
+
+
+def test_the_flags_left_to_other_tools_are_named_and_are_none_of_the_commands() -> None:
+    """`_OTHER_TOOLS_FLAGS` both ways (#56, ruling 8.8)."""
+
+    spans = {
+        match.group(1)
+        for document in _COMMAND_DOCUMENTS
+        for match in _FLAG_SPAN.finditer((ROOT / document).read_text(encoding="utf-8"))
+    }
+    defined = _parser_flags("serve") | _parser_flags("produce")
+    assert set(_OTHER_TOOLS_FLAGS) <= spans, sorted(set(_OTHER_TOOLS_FLAGS) - spans)
+    assert not set(_OTHER_TOOLS_FLAGS) & defined, sorted(set(_OTHER_TOOLS_FLAGS) & defined)
+
+
+def test_every_statement_of_the_ledger_suffix_is_the_comparers() -> None:
+    """The ledger suffix against `LEDGER_SUFFIX` (#56, ruling 8.8).
+
+    A statement is a backticked span of a dot and one word, such as a
+    suffix, in a paragraph or a list item that speaks of a ledger. A suffix
+    written inside a longer span, such as a whole file name, is not read: a
+    span that only ends in a suffix would read the baseline's own file name
+    as one.
+    """
+
+    stated: list[tuple[str, str]] = []
+    for document in _COMMAND_DOCUMENTS:
+        prose = _outside_fences((ROOT / document).read_text(encoding="utf-8"))
+        for paragraph in re.split(r"\n\s*\n|\n(?=\s*- )", prose):
+            if "ledger" in paragraph.lower():
+                stated.extend((document, span) for span in re.findall(r"`(\.[\w-]+)`", paragraph))
+    assert stated, "the documents state no ledger suffix: the read is blind"
+    wrong = [f"{document}: {span}" for document, span in stated if span != serve.LEDGER_SUFFIX]
+    assert not wrong, f"a document states the ledger suffix as {wrong}; it is {serve.LEDGER_SUFFIX!r}"
+
+
+def _project() -> dict[str, Any]:
+    project: dict[str, Any] = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    return project
+
+
+def _requirement_name(requirement: str) -> str:
+    found = re.match(r"[A-Za-z0-9][A-Za-z0-9._-]*", requirement)
+    assert found, f"{requirement!r} names no distribution"
+    return found.group(0).lower()
+
+
+def test_the_readme_names_the_distribution_pyproject_declares() -> None:
+    """`README.md`'s distribution name against `[project]` (#56, ruling 8.8).
+
+    A name is a word that opens with the organisation's `catincloud-`, not
+    a path segment such as its own name in `catincloud-labs/crosslink`. The
+    names of the distributions `pyproject.toml` requires, other than its
+    own, are left out: each is another distribution's.
+    """
+
+    project = _project()
+    requirements = [*project["dependencies"], *(r for rs in project["optional-dependencies"].values() for r in rs)]
+    others = {_requirement_name(r) for r in requirements} - {project["name"]}
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    stated = [
+        name.rstrip(".-")
+        for name in re.findall(r"(?<![\w.-])(catincloud-[\w.-]*+)(?!/\w)", readme)
+    ]
+    assert project["name"] in stated, f"`README.md` never names {project['name']!r}: the read is blind"
+    wrong = sorted({name for name in stated if name not in others and name != project["name"]})
+    assert not wrong, f"`README.md` names the distribution {wrong}; `pyproject.toml` names it {project['name']!r}"
+
+
+def test_every_extra_the_readme_names_is_one_pyproject_declares() -> None:
+    """`README.md`'s extras against `[project.optional-dependencies]` (#56, ruling 8.8).
+
+    An extra is named in a requirement's brackets, as a backticked word
+    followed by `extra`, or after `--extra` on a command line.
+    """
+
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    stated = [
+        *re.findall(r"catincloud-[A-Za-z0-9._-]*\[([^\]]+)\]", readme),
+        *re.findall(r"`([\w-]+)` extra\b", readme),
+        *re.findall(r"--extra[ =]([\w-]+)", readme),
+    ]
+    declared = set(_project()["optional-dependencies"])
+    assert "conformance" in stated, "`README.md` never names the `conformance` extra: the read is blind"
+    wrong = sorted({extra for extra in stated if extra not in declared})
+    assert not wrong, f"`README.md` names extras {wrong}; `pyproject.toml` declares {sorted(declared)}"
