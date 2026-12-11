@@ -51,7 +51,6 @@ someone having read the two side by side.
 from __future__ import annotations
 
 import ast
-import dataclasses
 import fnmatch
 import importlib
 import inspect
@@ -63,8 +62,6 @@ from collections.abc import Iterator
 from functools import cache
 from pathlib import Path, PurePosixPath
 from types import ModuleType
-
-import pytest
 
 import crosslink
 from crosslink import conformance, protocol
@@ -111,9 +108,9 @@ _NOT_THE_PACKAGES = {
     "to": "a key of dbt's `relationships` test",
 }
 
-_FENCE = re.compile(r"^(```|~~~).*?^\1[ \t]*$", re.M | re.S)
+_FENCE = re.compile(r"^(```|~~~).*?^\1[ \t]*$", re.MULTILINE | re.DOTALL)
 _CODE_SPAN = re.compile(r"`([^`\n]+)`")
-_HEADING = re.compile(r"^#{1,6} (.+?)\s*$", re.M)
+_HEADING = re.compile(r"^#{1,6} (.+?)\s*$", re.MULTILINE)
 _BULLET = re.compile(r"^- \*\*(\w+):\*\*\s*(.*)$")
 _SUFFIX = re.compile(r"\.(py|md|toml|yml|yaml|json|lock|txt|sh|cfg|ini)$")
 #: A symbol as a table cell writes one: a dotted name, perhaps a method added
@@ -128,15 +125,15 @@ _DATE = re.compile(r"\d{4}-\d{2}-\d{2}\b")
 _LINK = re.compile(r"\]\(<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\)")
 _TREE_URL = "https://github.com/catincloud-labs/crosslink/"
 _INTO_TREE = re.compile(re.escape(_TREE_URL) + r"(?:blob|tree)/main/([^?#]+)(?:\?[^#]*)?$")
-_ANY_INTO_TREE = re.compile(r"https?://(?:www\.)?github\.com/catincloud-labs/crosslink/(?:blob|tree)/", re.I)
+_ANY_INTO_TREE = re.compile(r"https?://(?:www\.)?github\.com/catincloud-labs/crosslink/(?:blob|tree)/", re.IGNORECASE)
 #: Forms this file does not read, refused so they cannot go unchecked.
 _UNREAD = (
     (
         "a link into the tree not written as an inline link",
-        re.compile(r"(?<!\]\()(?<!\]\(<)https?://(?:www\.)?github\.com/catincloud-labs/crosslink/(?:blob|tree)/", re.I),
+        re.compile(r"(?<!\]\()(?<!\]\(<)https?://(?:www\.)?github\.com/catincloud-labs/crosslink/(?:blob|tree)/", re.IGNORECASE),
     ),
-    ("a reference-style link definition", re.compile(r"^ {0,3}\[[^\]]+\]:\s", re.M)),
-    ("an HTML link", re.compile(r"<a\s[^>]*href", re.I)),
+    ("a reference-style link definition", re.compile(r"^ {0,3}\[[^\]]+\]:\s", re.MULTILINE)),
+    ("an HTML link", re.compile(r"<a\s[^>]*href", re.IGNORECASE)),
 )
 
 
@@ -227,24 +224,28 @@ def _path_tokens(document: Path) -> list[str]:
 
 
 def test_there_are_documents_to_check() -> None:
-    """The floor. The tests below are parametrized over the documents, and an
-    empty parameter set is a skip, not a failure."""
+    """The floor. Each case below reads every document in a loop, and a loop
+    over no document passes having read nothing."""
 
     names = [_name(path) for path in _documents()]
-    assert "README.md" in names and "docs/design/reduction-side.md" in names
-    assert [path.name for path in _design_pages()] == ["reduction-side.md", "write-path.md"]
+    assert "README.md" in names and "docs/design/README.md" in names
+    pages = {path.name for path in _design_pages()}
+    assert {"reduction-side.md", "write-path.md"} <= pages, f"the design pages read are {sorted(pages)}"
 
 
-@pytest.mark.parametrize("document", _documents(), ids=_name)
-def test_every_backticked_path_resolves(document: Path) -> None:
-    missing = sorted(
-        {
-            token
-            for token in _path_tokens(document)
-            if token not in _NOT_IN_THIS_TREE and not _resolves_as_path(document, token)
-        }
-    )
-    assert not missing, f"{_name(document)}: backticked paths not in the tree: {missing}"
+def test_every_backticked_path_resolves() -> None:
+    missing = {
+        _name(document): sorted(
+            {
+                token
+                for token in _path_tokens(document)
+                if token not in _NOT_IN_THIS_TREE and not _resolves_as_path(document, token)
+            }
+        )
+        for document in _documents()
+    }
+    wrong = {name: tokens for name, tokens in missing.items() if tokens}
+    assert not wrong, f"backticked paths not in the tree, by document: {wrong}"
 
 
 def test_the_paths_left_out_name_no_file_and_are_each_written() -> None:
@@ -336,16 +337,19 @@ def _table_symbols(document: Path) -> list[str]:
     return [symbol for symbol in map(_symbol_of, spans) if symbol]
 
 
-@pytest.mark.parametrize("document", _documents(), ids=_name)
-def test_every_symbol_a_table_names_resolves(document: Path) -> None:
-    missing = sorted(
-        {
-            symbol
-            for symbol in _table_symbols(document)
-            if symbol not in _NOT_THE_PACKAGES and not _resolves_as_symbol(symbol)
-        }
-    )
-    assert not missing, f"{_name(document)}: names in a table the package does not define: {missing}"
+def test_every_symbol_a_table_names_resolves() -> None:
+    missing = {
+        _name(document): sorted(
+            {
+                symbol
+                for symbol in _table_symbols(document)
+                if symbol not in _NOT_THE_PACKAGES and not _resolves_as_symbol(symbol)
+            }
+        )
+        for document in _documents()
+    }
+    wrong = {name: symbols for name, symbols in missing.items() if symbols}
+    assert not wrong, f"names in a table the package does not define, by document: {wrong}"
 
 
 def test_the_names_left_out_are_not_the_packages_and_are_each_written() -> None:
@@ -391,7 +395,7 @@ def _target(document: Path, link: str) -> str | None:
         return into_tree.group(1)
     if _ANY_INTO_TREE.match(target):
         return None
-    if re.match(r"[a-z][a-z0-9+.-]*:", link, re.I):
+    if re.match(r"[a-z][a-z0-9+.-]*:", link, re.IGNORECASE):
         return ""
     return _relative(document, target) if target else _name(document)
 
@@ -421,10 +425,13 @@ def _broken_links(document: Path, text: str) -> list[str]:
     return broken
 
 
-@pytest.mark.parametrize("document", _documents(), ids=_name)
-def test_every_link_into_the_tree_reaches_its_target(document: Path) -> None:
-    broken = _broken_links(document, document.read_text(encoding="utf-8"))
-    assert not broken, f"{_name(document)}: links that land nowhere: {broken}"
+def test_every_link_into_the_tree_reaches_its_target() -> None:
+    broken = {
+        _name(document): _broken_links(document, document.read_text(encoding="utf-8"))
+        for document in _documents()
+    }
+    wrong = {name: links for name, links in broken.items() if links}
+    assert not wrong, f"links that land nowhere, or that this file cannot read, by document: {wrong}"
 
 
 # -- the design documents' header ---------------------------------------------
@@ -480,15 +487,18 @@ def _header_faults(document: Path, text: str) -> list[str]:
     return faults
 
 
-@pytest.mark.parametrize("document", _design_pages(), ids=_name)
-def test_the_header_holds_the_convention(document: Path) -> None:
-    faults = _header_faults(document, document.read_text(encoding="utf-8"))
-    assert not faults, f"{_name(document)}: {faults}"
+def test_each_design_header_holds_the_convention() -> None:
+    faults = {
+        _name(document): _header_faults(document, document.read_text(encoding="utf-8"))
+        for document in _design_pages()
+    }
+    wrong = {name: found for name, found in faults.items() if found}
+    assert not wrong, f"design headers off the convention, by document: {wrong}"
 
 
 def test_the_design_readme_states_the_statuses_the_header_check_takes() -> None:
     text = (DESIGN / "README.md").read_text(encoding="utf-8")
-    statement = re.findall(r"^- \*\*Status\*\* is (.*?), as the first word", text, re.M)
+    statement = re.findall(r"^- \*\*Status\*\* is (.*?), as the first word", text, re.MULTILINE)
     assert len(statement) == 1, "docs/design/README.md: expected one statement of the Status set"
     stated = set(_CODE_SPAN.findall(statement[0]))
     assert stated == _STATUSES, f"docs/design/README.md states {sorted(stated)}; the check takes {sorted(_STATUSES)}"
