@@ -27,7 +27,9 @@ name: publish
 #   identity the provenance check below, shown refusing another publisher's
 #            provenance and admitting the same shape naming this one, and the
 #            read-back the upload jobs run, shown refusing the same way.
-#   build    the sdist, and the wheel built from it, read back by
+#   build    every key in `.github/allowed_signers` read as a signing key
+#            GitHub lists for the account `.github/CODEOWNERS` names; the
+#            sdist, and the wheel built from it, read back by
 #            `.github/release/check-dist.py` after that check is shown
 #            refusing, and judged by the stranger arms in
 #            `.github/strangers/arms.py`.
@@ -171,6 +173,117 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # EVERY KEY THE TAG CHECK TRUSTS IS ONE GITHUB LISTS AS A SIGNING KEY OF
+      # THE MAINTAINER'S ACCOUNT, as catincloud-labs/dagster-dex#266 built it
+      # there. `gate` verifies a tag against `.github/allowed_signers`; this
+      # compares that file with the account. It needs no tag, so it runs on
+      # every run of `build`: a pull request that adds a key the account does
+      # not list shows red on its own page, not at the next release. On a tag,
+      # `publish` needs `build`, so no upload follows a key the account does
+      # not list.
+      #
+      # THE ACCOUNT is the one owner of `*` in `.github/CODEOWNERS`, read
+      # rather than written here. No `*` line, two of them, two owners, or a
+      # team is refused here; an organisation's name passes this read and is
+      # refused by the API's answer.
+      #
+      # A LINE OF THE FILE is read as ssh-keygen(1) reads it: principals, then
+      # options if any (`namespaces=`, `valid-before=`), then the key type,
+      # then the key, with double quotes honoured, so a quoted field is one
+      # field whatever spaces it holds. As in ssh-keygen, the key type is the
+      # second field or, after options, the third; a line with neither, or
+      # with a quote left open, is refused. Splitting on spaces alone would
+      # read a key written INSIDE a quoted option and pass a line whose real
+      # key is another. Type and key are compared, as one string, with the
+      # first two fields of each `key` GitHub returns, and a type or key
+      # holding a quote is refused. Principals, options and comments are not
+      # compared, so a RETIRED key, which keeps its line with `valid-before`,
+      # still has to be registered on the account. One direction only: the
+      # account may list keys the file does not name.
+      #
+      # THE READ uses the workflow's own token, which `contents: read` already
+      # gives every job here; the endpoint is public and needs no scope. An
+      # unauthenticated read is limited per runner address, and a hosted
+      # runner's address is shared, so it could stop a release for someone
+      # else's traffic. It fails closed when the API cannot be read, answers
+      # with an error (a rate limit included), or lists no key, and when the
+      # file holds no key: an empty answer is also what a blind read returns.
+      #
+      # WHAT IT DOES NOT PROVE: this step comes from the tagged tree, so
+      # whoever can cut a `v*` tag could edit it too. So does the account's
+      # name: a pull request that changes both the owner of `*` and this file
+      # passes here, and only review catches it.
+      - name: Every key in .github/allowed_signers is a signing key GitHub lists for the account
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          SIGNERS=.github/allowed_signers
+          STARS=$(awk '$1 == "*"' .github/CODEOWNERS)
+          read -r -a OWNERS <<< "$(printf '%s\n' "${STARS}" | awk '{ $1 = ""; print }')"
+          if [ "$(printf '%s\n' "${STARS}" | grep -c .)" != 1 ] || [ "${#OWNERS[@]}" != 1 ]; then
+            echo "::error file=.github/CODEOWNERS::Expected one '*' line naming one owner, the maintainer's account, and read: ${STARS:-nothing}"
+            exit 1
+          fi
+          ACCOUNT="${OWNERS[0]#@}"
+          case "${ACCOUNT}" in
+            "" | */* | *[!A-Za-z0-9-]*)
+              echo "::error file=.github/CODEOWNERS::The owner of '*' is '${OWNERS[0]}', which is not a user account."
+              exit 1 ;;
+          esac
+          if ! LISTED=$(gh api --paginate "users/${ACCOUNT}/ssh_signing_keys?per_page=100" \
+              --jq '.[].key' 2> "${RUNNER_TEMP}/api-error.txt"); then
+            echo "::error::Could not read the signing keys GitHub lists for ${ACCOUNT}: $(head -c 400 "${RUNNER_TEMP}/api-error.txt"). Nothing is trusted on an unread answer; re-run once the API answers."
+            exit 1
+          fi
+          LISTED=$(printf '%s\n' "${LISTED}" | awk 'NF >= 2 { print $1 " " $2 }')
+          if [ -z "${LISTED}" ]; then
+            echo "::error::GitHub lists no signing key for ${ACCOUNT}, so no key in ${SIGNERS} can be one of them."
+            exit 1
+          fi
+          FOUND=$(awk '
+            function fields(s,   i, c, q, cur) {
+              n = 0; q = 0; cur = ""
+              for (i = 1; i <= length(s); i++) {
+                c = substr(s, i, 1)
+                if (c == "\"") q = !q
+                if (!q && (c == " " || c == "\t")) {
+                  if (cur != "") { F[++n] = cur; cur = "" }
+                } else cur = cur c
+              }
+              if (cur != "") F[++n] = cur
+              return !q
+            }
+            /^[[:space:]]*(#|$)/ { next }
+            {
+              split("", F); k = 0
+              if (fields($0)) {
+                if (n >= 3 && F[2] ~ /^(ssh-|ecdsa-|sk-)/) k = 2
+                else if (n >= 4 && F[3] ~ /^(ssh-|ecdsa-|sk-)/) k = 3
+              }
+              if (k == 0 || (F[k] F[k + 1]) ~ /"/) print NR "\t"
+              else print NR "\t" F[k] " " F[k + 1]
+            }' "${SIGNERS}")
+          if [ -z "${FOUND}" ]; then
+            echo "::error file=${SIGNERS}::The file holds no key, so there is nothing to compare and nothing a tag could verify against."
+            exit 1
+          fi
+          echo "${ACCOUNT}: $(printf '%s\n' "${LISTED}" | grep -c .) signing key(s) listed; ${SIGNERS}: $(printf '%s\n' "${FOUND}" | grep -c .) key line(s)."
+          STATUS=0
+          while IFS=$'\t' read -r LINE KEY; do
+            if [ -z "${KEY}" ]; then
+              echo "::error file=${SIGNERS},line=${LINE}::No key type and key on this line."
+              STATUS=1
+            elif grep -qxF -- "${KEY}" <<< "${LISTED}"; then
+              echo "line ${LINE}: listed for ${ACCOUNT}: ${KEY}"
+            else
+              echo "::error file=${SIGNERS},line=${LINE}::${KEY} is not a signing key GitHub lists for ${ACCOUNT}. A key that is the maintainer's is registered on the account as a signing key; one that is not does not belong in this file."
+              STATUS=1
+            fi
+          done <<< "${FOUND}"
+          exit "${STATUS}"
+
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
@@ -242,7 +355,8 @@ jobs:
       # What the project page will show and what an install will fetch, read
       # from the files rather than from pyproject.toml, because the build
       # backend assembles the metadata. The check is shown refusing first: a
-      # pair of files per refusal, each wrong in one way, and one built right.
+      # pair of files per arm, each wrong in one way, with an arm for every
+      # cause the check refuses for, and one built right.
       - name: "Refused: each wheel and sdist built wrong"
         run: python .github/release/check-dist.py --arms
 
