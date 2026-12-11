@@ -3,9 +3,9 @@
 Operating rules for AI coding agents, and for humans skimming for the sharp
 edges. It covers the verification method, the change workflow, the repo
 conventions, the ASCII rule, living documents and records, the owner's
-workstation, the tests merged to main and the state of the tree. It grows
-with the tree - sections get added when there is something to describe, not
-before.
+workstation, the tests merged to main, the registries and the state of the
+tree. It grows with the tree - sections get added when there is something to
+describe, not before.
 
 ## Verification method
 
@@ -305,6 +305,12 @@ after the block.
   edit is drift, and a defect in one is fixed at its source and vendored again.
   `scripts/adr_preconditions.py` is this tree's own: it reads `docs/adr/` and
   this tree's citations of those records, and nothing else.
+- **The release scripts `.github/release/check-provenance.py`,
+  `check-version.sh`, `read-back.sh` and `verify-tag.sh` are shared with
+  catincloud-labs/ration,** byte-equal to the files of those names there. A
+  change to one is made in both repositories, and the two are compared by
+  blob id: `git rev-parse <commit>:<path>` in each clone
+  ([ruling 8.4](https://github.com/catincloud-labs/crosslink/issues/56#issuecomment-7602225777)).
 - **The suite imports `ration`,** from the release the public
   `catincloud-labs/ration` uploads to PyPI. `pyproject.toml`'s `service` extra
   pins the distribution `catincloud-ration`, which imports as `ration`, to one
@@ -607,6 +613,233 @@ control's arms and a contract's stated refusals are counted by clause.
   stay quiet on a clean case. A *guard* is a control that refuses.
   *Validation* is a check run against the running estate.
 - **What checks this is review,** until ruled otherwise.
+
+## Registries
+
+How this repository keeps its registries: the lists, values and tables it
+keeps by hand. Each rule below was ruled on #56 and links to its ruling,
+which holds the reasoning; nothing here restates it. The builds that bring
+the tree to these rules are #56's sub-issues, and some have not landed: a
+rule whose build has not landed says what the tree is brought to, and is not
+a reading of it.
+
+The model is dagster-dex's section *Registries* at `2ba28ee`. Its rulings on
+catincloud-labs/dagster-dex#249 count here where their reason holds for this
+repository: whether a reason holds is proposed by a session and ruled by the
+owner, decision by decision, and a ruling made on one of that epic's builds
+is not precedent here. A departure from one is written beside the rule it
+departs from, and a later change to dagster-dex's convention reaches this
+repository only as a decision ruled here
+([decision 1](https://github.com/catincloud-labs/crosslink/issues/56#issuecomment-7600581826)).
+
+### What a registry is
+
+Ruled by [rulings 2.1 and 2.2](https://github.com/catincloud-labs/crosslink/issues/56#issuecomment-7601490312),
+which take dagster-dex's definition and what it leaves out. What the census
+below prints is sorted by it (2.1).
+
+- **A registry is a list, a value or a table, kept by hand, that states a fact
+  about the package, its tree, or an interface it depends on.** That includes
+  another tool's vocabulary copied here, and a single value a user sees or
+  writes.
+  - Facts stated in a file whose format a consumer sets, such as
+    `pyproject.toml`, the workflows, `.github/allowed_signers` and
+    `power-of-ten.json`, are registries.
+  - A set of values a check requires the tree's files to use is a vocabulary
+    of the tree, and a registry.
+  - A name one file sets and another reads, such as an environment variable,
+    is a registry held as copies.
+  - `LICENSE` and the `license` field of `pyproject.toml` are two statements
+    of one fact, a copy.
+  - A table of planted defects or calibration arms is a registry where it
+    claims to cover a set (2.2): `PLANTS` in `tests/test_load_time_checks.py`,
+    `ARMS` in `.github/release/check-dist.py` and `ARMS` in
+    `.github/strangers/arms.py`. Every other such table is calibration.
+- **What does not count, and what governs it instead:** a check's own
+  recognition rules and filing conventions, by that check's calibration;
+  dataclass defaults and enum members, by the type check, the coding standard
+  and semantic versioning; test inputs, fixtures and stand-ins, and the
+  calibration tables 2.2 leaves out, by *Tests merged to main*; and dated
+  measurements, each a reading of its day. The per-file
+  `SPDX-License-Identifier` headers are not registries: each is its file's
+  own declaration. The vendored files left out are the set *Repo conventions*
+  names (2.1).
+- **Whom the registries serve first:** end users, then contributors and
+  maintainers. Among end users, in this order: someone deploying the producer
+  and the comparer, then someone using the library in their own code, then
+  someone implementing a format against the contract, then someone writing
+  declaration files
+  ([ruling 2.3](https://github.com/catincloud-labs/crosslink/issues/56#issuecomment-7601490312)).
+  The order sets which candidates are taken first; whether a registry moves is
+  decided by whether an end user meets it at all, not by rank.
+
+### Where a registry lives: the form follows the reader
+
+Ruled by [rulings 3.1 and 3.2](https://github.com/catincloud-labs/crosslink/issues/56#issuecomment-7601625352),
+which take dagster-dex's rule.
+
+- **A registry the package's own code reads stays a Python constant in
+  `src/`.**
+- **A registry an end user meets and the package's own code does not read,
+  other than a table in the document that explains it or a document's own
+  header, moves into a YAML file in `registries/`,** at the top of the tree,
+  one file per subject. Tests may read it. `registries/dbt-spelling.yml`
+  holds dbt's spelling, #48's (3.2).
+- **A registry only contributors and maintainers meet stays as it is:** a
+  Python constant beside the test or script that reads it, or a Markdown
+  table.
+- **Facts in a file whose format a consumer sets keep that format,** and
+  nothing is moved out of such a file for its format's sake.
+- **No registry file ships in the wheel or the sdist.**
+- **A statement of a fact whose home is elsewhere, in prose or in a table, is
+  a copy.** It takes no form of its own, and is held as *Copies* below says.
+
+### How a registry reaches its readers
+
+Ruled by [rulings 4.1 to 4.4](https://github.com/catincloud-labs/crosslink/issues/56#issuecomment-7601708310)
+and [ruling 4.5](https://github.com/catincloud-labs/crosslink/issues/56#issuecomment-7603041063).
+
+- **By a link to its home, or by a table a test holds equal to its home. No
+  table is generated** (4.1).
+- A link from `README.md` to a file in `registries/` is an absolute link into
+  this repository's `blob/main`, the README being the PyPI page too (4.1).
+- The deployer's vocabulary is stated in a table in `README.md`, by *Running
+  the comparer* and *Running the producer*, held equal to the constants in
+  `src/` by a test: the wire's controls, the comparer's layers and its own
+  refusals, the verdicts and `identity-mismatch`, and the producer's events.
+  The finding kinds are left out, their first reader being the library user,
+  whom `help()` reaches with the constants themselves (4.2). The comparer's
+  `event` values `refused`, `verdict` and `listening` join the table once
+  each has a constant (4.2, 7.3).
+- A test resolves every backticked path, every module or symbol a table's
+  row names, and every link into this repository's tree, in `README.md` and
+  `docs/design/*.md` (4.3). A link into the tree is a relative path or a
+  `github.com/catincloud-labs/crosslink/blob/` or `tree/` URL, read as a path
+  in the tree; a link to an issue or a comment is not resolved (4.5).
+- A test reads each design document's header: the `Status`, `Describes` and
+  `Reviewed` bullets come first and in that order, `Status` is `living`,
+  `frozen` or `dead`, every path `Describes` names exists, and `Reviewed`
+  opens with a date (4.4).
+  - **A departure from dagster-dex,** whose check requires a commit in every
+    page's `Reviewed`: here a commit in `Reviewed` is optional for a page that
+    cites no code by line, and required of one that does (ruling 4.4, as
+    [ruling 8.3](https://github.com/catincloud-labs/crosslink/issues/56#issuecomment-7602225777)
+    narrowed it).
+
+### A registry file's shape
+
+Ruled by [rulings 5.1 and 5.2](https://github.com/catincloud-labs/crosslink/issues/56#issuecomment-7601841247),
+which take dagster-dex's rule.
+
+- **The test that loads a registry file checks its shape with plain
+  assertions:** the fields each entry must carry, their types, and no field
+  the reader does not know, so a misspelled field name is refused. The
+  expected fields live in the test (5.1). For `registries/dbt-spelling.yml`
+  that is `shape_errors` in `tests/test_dbt_spelling.py`.
+- **The loader refuses a repeated key,** wherever it appears in a registry
+  file, and every test or script that reads a registry file uses that loader
+  (5.2). It is `load` in `tests/dbt_spelling.py`, and a registry file added
+  later is read by it too.
+
+### Compared with its source
+
+Ruled by [rulings 6.1 to 6.4](https://github.com/catincloud-labs/crosslink/issues/56#issuecomment-7601935262)
+and [ruling 6.5](https://github.com/catincloud-labs/crosslink/issues/56#issuecomment-7603041063).
+
+- **Each hand-declared list is compared with its source by a test in a step
+  that can read the source, in every direction in which a wrong entry would go
+  unseen.** A direction in which the code fails closed counts as governed
+  (6.1). Ruling 6.2 names the lists in the tree so compared.
+- **Where no step can read the source, the registry says who reads it,
+  against what, and when** (6.1).
+  - The reads from another process that `power-of-ten.json` declares are
+    read by a person in the change that adds one, as *Repo conventions* says:
+    JSON holds no comment, so that sentence is where the registry says so.
+  - The required check contexts, and the trusted publishers' registration of
+    `publish.yml`'s name and its environments, are governed by failing
+    closed.
+  - Every key in `.github/allowed_signers` is compared, one way, with the
+    signing keys GitHub lists for the account `.github/CODEOWNERS` names, by
+    a step in `publish.yml`'s `build` job (6.3).
+- **A table of planted defects or arms that claims a set is compared with
+  it:** `PLANTS` with the load-time checks in `src`, both ways; `ARMS` in
+  `.github/release/check-dist.py` with a table of that script's refusal
+  causes, both ways, by its `--arms` self-check (6.5); and `ARMS` in
+  `.github/strangers/arms.py` with the directories under
+  `.github/strangers/`, in that script's own self-check (6.2).
+- **In a table in a document, a row that names something a program can list
+  is compared both ways by a test with what it names; a cell in prose is read
+  by a person in the change that touches the row's subject.** Ruling 6.4 says
+  which tables are which.
+- dbt's spelling is compared under #48, not under this section (6.1).
+
+### A field that classifies
+
+Ruled by [rulings 7.1 to 7.3](https://github.com/catincloud-labs/crosslink/issues/56#issuecomment-7602047786),
+which take dagster-dex's rule.
+
+- **A field that classifies takes a fixed set of values that a test
+  enforces.** The set's home is the check that enforces it; another statement
+  of it is a copy. In a file in `registries/`, the set is held in that file's
+  shape check (7.1). Ruling 7.2 names the homes of the vocabularies of the
+  tree's files.
+- **A vocabulary the package writes has its home in its constants in
+  `src/`, and every place that writes a classifying field writes one of its
+  set's constants, never a literal** (7.3). The load-time checks hold each
+  set's values distinct. A literal written to such a field is review's to
+  see.
+
+### Copies
+
+Ruled by [rulings 8.1 to 8.4](https://github.com/catincloud-labs/crosslink/issues/56#issuecomment-7602225777),
+with [its correction](https://github.com/catincloud-labs/crosslink/issues/56#issuecomment-7602500750),
+and [ruling 8.5](https://github.com/catincloud-labs/crosslink/issues/56#issuecomment-7603041063).
+
+- **Each registry has one home, and each other statement of it is held equal
+  to the home by a test, kept independent on purpose with a comment beside it
+  saying why, or removed in favour of reading the home** (8.1). Ruling 8.2
+  disposes of each copy read when it was ruled.
+- **A value that moves, such as a version or a pin, is held by counting where
+  it appears,** `uv.lock` among those places, not by a test that writes it
+  down again. Each value so counted is also held to one version across its
+  sites (8.1). A tool pin is counted once it is written in a second place
+  (the correction).
+- **A count written as a word in prose is reworded when a change touches its
+  sentence,** to name the set without its size, and no change sweeps for
+  them. Rewording a count that is still true moves nothing to
+  `CHANGELOG.md`; a count found false is a dead sentence, and moves under
+  *Living documents and records* (8.1).
+- **A design document that cites code by line names, in its `Reviewed`
+  bullet, the commit it was judged at, and its line ranges are read as true
+  of that commit:** a dated reading, which is not a registry (8.3). A page
+  whose ranges moved after its last review is re-read at one commit: a range
+  that does not hold there is rewritten, its old text moving to
+  `CHANGELOG.md`, and `Reviewed` gives the re-read's date, says it covered
+  the line references, and names that commit (8.5).
+- The release scripts shared with catincloud-labs/ration are named under
+  *Repo conventions* (8.4). `.github/CODEOWNERS` and
+  `.github/markdownlint.json` state this repository's own owner and lint
+  style, the same as that repository's: they are not copies of it, and
+  nothing holds them to it (8.4).
+
+### The census
+
+Ruled by [ruling 9.2](https://github.com/catincloud-labs/crosslink/issues/56#issuecomment-7602304541).
+
+```bash
+python scripts/registry_census.py
+```
+
+**The author of a change that adds, moves or copies a registry runs it and
+quotes what it prints in the pull request,** and #56's closing comment quotes
+it at the head. It prints candidates, each read a superset, and which of them
+are registries is the author's reading, by *What a registry is* above. It
+reads the files git tracks, writes nothing, and ends every run with what it
+does not see. It keeps no list of where each registry lives, and nothing
+fails on a registry it finds unplaced. The script is this repository's own,
+started from dagster-dex's at `2ba28ee`, and its docstring says what it
+changed; a later change to dagster-dex's reaches it only as a port ruled
+here.
 
 ## State
 
