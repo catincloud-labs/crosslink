@@ -78,6 +78,20 @@ PLANTS = (
         "serve: the comparer's own controls are not three strings apart from the frame's",
     ),
     Plant(
+        "serve-two-events-one-string",
+        "serve",
+        'EVENT_LISTENING = "listening"',
+        'EVENT_LISTENING = "verdict"',
+        "serve: two events are one string, so a line cannot say what it records",
+    ),
+    Plant(
+        "serve-two-objectives-one-string",
+        "serve",
+        'OBJECTIVE_NONE = "none"',
+        'OBJECTIVE_NONE = "held"',
+        "serve: the two objectives are one string, so the first line cannot say whether one is held",
+    ),
+    Plant(
         "serve-the-ceiling-below-a-whole-frame",
         "serve",
         "MAX_BODY_BYTES = framing.HEADER_SIZE + framing.MAX_BODY_LENGTH",
@@ -132,6 +146,13 @@ PLANTS = (
         'UNKNOWN_READER = "unknown-reader"',
         'UNKNOWN_READER = "dangling-declared-key"',
         "findings: two finding kinds are one string, so a consumer keying by kind merges them",
+    ),
+    Plant(
+        "model-two-sources-one-string",
+        "model",
+        'SOURCE_RELATIONSHIPS = "relationships"',
+        'SOURCE_RELATIONSHIPS = "unique"',
+        "model: two sources are one string, so a key or a join cannot say what declared it",
     ),
     Plant(
         "service-two-verdict-kinds-one-string",

@@ -357,6 +357,44 @@ driver a real run stops at the store with `ModuleNotFoundError`, after the
 reduction. The suite does not prove that path: it injects
 `ration.memory.MemoryStore`.
 
+## What the comparer and the producer write
+
+Each line either process writes is one JSON object, and its classifying
+fields take the values below. Each value is a constant of the package, named
+beside it, and `tests/test_deployer_vocabulary.py` holds this table equal to
+those constants both ways.
+
+| Written by | Field and value | Constant | What it says |
+| --- | --- | --- | --- |
+| comparer | `"event": "listening"` | `serve.EVENT_LISTENING` | the first line: the process is bound, and says what it holds |
+| comparer | `"objective": "held"` | `serve.OBJECTIVE_HELD` | on the first line: an objective was read back from the baseline file, so a restart did not re-baseline |
+| comparer | `"objective": "none"` | `serve.OBJECTIVE_NONE` | on the first line: no objective is held, so the first accepted envelope is a baseline |
+| comparer | `"event": "verdict"` | `serve.EVENT_VERDICT` | a request answered with a drift verdict, whose kind is one of the next three |
+| comparer | `"kind": "baseline"` | `service.BASELINE` | nothing to compare against: the envelope is the objective now |
+| comparer | `"kind": "no-drift"` | `service.NO_DRIFT` | compared, and nothing moved |
+| comparer | `"kind": "drift"` | `service.DRIFT` | compared, and something moved; the line lists the layers that changed, which may be none when only the snapshot digest did |
+| comparer | `"event": "refused"` | `serve.EVENT_REFUSED` | a request refused, its layer and its control saying where and why |
+| comparer | `"layer": "frame"` | `serve.LAYER_FRAME` | refused by the frame, before the body was read |
+| comparer | `"layer": "envelope"` | `serve.LAYER_ENVELOPE` | refused by the envelope decode |
+| comparer | `"layer": "comparer"` | `serve.LAYER_COMPARER` | refused by the comparer itself |
+| comparer | `"control": "unknown-sender"` | `serve.UNKNOWN_SENDER` | the path names no sender the process was started with |
+| comparer | `"control": "length-required"` | `serve.LENGTH_REQUIRED` | the request states no length |
+| comparer | `"control": "body-too-large"` | `serve.BODY_TOO_LARGE` | the request states a length past a whole frame |
+| comparer | `"control": "unknown-schema-version"` | `wire.UNKNOWN_SCHEMA_VERSION` | the envelope's schema version is not one this release reads |
+| comparer | `"control": "unknown-payload-kind"` | `wire.UNKNOWN_PAYLOAD_KIND` | the envelope's payload kind is not one this release reads |
+| comparer | `"control": "malformed-envelope"` | `wire.MALFORMED_ENVELOPE` | the envelope is not the shape its version states |
+| comparer | `"control": "digest-mismatch"` | `wire.DIGEST_MISMATCH` | the payload does not match the digest the envelope carries |
+| comparer | `"control": "identity-mismatch"` | `service.IDENTITY_MISMATCH` | the envelope names another project than the objective does |
+| producer | `"event": "reduced"` | `produce.EVENT_REDUCED` | a dry run: the graph was reduced, and nothing was published or posted |
+| producer | `"event": "superseded"` | `produce.EVENT_SUPERSEDED` | the store refused the publication, so nothing was framed or posted |
+| producer | `"event": "answered"` | `produce.EVENT_ANSWERED` | the comparer answered, and the line carries its status and its answer |
+| producer | `"event": "unreachable"` | `produce.EVENT_UNREACHABLE` | nothing answered in HTTP, or the answer ran past the most the producer reads |
+
+A refusal at the frame layer carries one of the frame's own controls, which
+`ration.frame` states, as does the comparer's refusal of a frame whose kind
+it does not serve. The finding kinds are not here: they are a library
+user's, and `help()` on `crosslink.findings` gives them.
+
 ## Naming
 
 Three names, and they are not interchangeable:

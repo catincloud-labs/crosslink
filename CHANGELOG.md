@@ -11,6 +11,18 @@ from, with the date it was read and what it was read against. This lead is
 living; the entries below it are the record: read each as of when it was
 written.
 
+## `SECURITY.md`, *The surface, stated honestly*, the `crosslink.serve` bullet, again
+
+Read 2026-12-10 against `src/crosslink/serve.py` at `b4954dd`, and again
+2026-12-11 at `3d42f5a`, in the change that tables in `README.md` the values
+the comparer and the producer write (part of #62). The module docstring
+gives the order of the layers, and names neither `length-required` nor
+`body-too-large`, so *every refusal* was false. The sentence was rewritten to
+claim the order alone, and a sentence after it points at the table, as #56's
+ruling 8.2 rules. It read:
+
+> A request is judged in a stated order, frame before envelope before comparison, and its module docstring gives that order and every refusal.
+
 ## `docs/design/reduction-side.md`, its line citations, re-read at one commit
 
 Read 2026-12-11 against `main` at `a2bf5e8`, in the change that adds

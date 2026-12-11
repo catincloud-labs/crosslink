@@ -50,6 +50,10 @@ __all__ = [
     "Metric",
     "ProjectDeclarations",
     "ProjectModel",
+    "SOURCE_COMBINATION",
+    "SOURCE_DECLARATION",
+    "SOURCE_RELATIONSHIPS",
+    "SOURCE_UNIQUE",
     "SemanticModel",
     "absent_join_sides",
     "dangling_declaration_names",
@@ -59,6 +63,20 @@ __all__ = [
     "source_sort_key",
     "unknown_reader_names",
 ]
+
+# The `source` of a `DeclaredKey` or a `DeclaredJoin`: what declared it. The
+# default, for a key or a join built by hand, and one per dbt test the
+# declaration parser reads a key or a join from.
+SOURCE_DECLARATION = "declaration"
+SOURCE_UNIQUE = "unique"
+SOURCE_COMBINATION = "combination"
+SOURCE_RELATIONSHIPS = "relationships"
+
+# What the names above hold by construction, checked when the module loads.
+# An explicit `raise`, never `assert`, which `python -O` strips. The check
+# has a planted wrong fact in `tests/test_load_time_checks.py`.
+if len({SOURCE_DECLARATION, SOURCE_UNIQUE, SOURCE_COMBINATION, SOURCE_RELATIONSHIPS}) != 4:
+    raise RuntimeError("model: two sources are one string, so a key or a join cannot say what declared it")
 
 
 def definition_hash(text: str) -> str:
@@ -247,7 +265,7 @@ class DeclaredKey:
 
     model: str
     columns: tuple[str, ...]
-    source: str = "declaration"
+    source: str = SOURCE_DECLARATION
 
     def __post_init__(self) -> None:
         if not self.columns:
@@ -270,7 +288,7 @@ class DeclaredJoin:
     from_columns: tuple[str, ...]
     to_model: str
     to_columns: tuple[str, ...]
-    source: str = "declaration"
+    source: str = SOURCE_DECLARATION
 
     def __post_init__(self) -> None:
         if not self.from_columns or not self.to_columns:
