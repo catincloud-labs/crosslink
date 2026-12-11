@@ -9,10 +9,12 @@ direction in which a wrong entry would go unseen; a direction in which the
 code fails closed counts as governed (ruling 6.1). Each case here is one
 comparison, red in either direction:
 
-  - each module's `__all__` holds every public name the module defines at its
-    top level. The other direction fails closed: every module checks when it
-    loads that each name in its `__all__` is defined, and
-    `tests/test_load_time_checks.py` plants that check in each;
+  - each module's `__all__` holds every public name the module binds in its
+    own scope, by `def`, `class`, an assignment, a `for`, `with`, `match` or
+    `except` target or a walrus, in a compound block too, and, in the
+    package's root, by an import. The other direction fails closed: every
+    module checks when it loads that each name in its `__all__` is defined,
+    and `tests/test_load_time_checks.py` plants that check in each;
   - the calibration formats, the classes in
     `crosslink.conformance_calibration.__all__` that carry `expected_reds`,
     are exactly `SHIPPED` in `.github/strangers/arms.py` and exactly the
@@ -48,12 +50,12 @@ ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "src" / "crosslink"
 
 # The names `git rev-parse --local-env-vars` prints that `_GIT_LOCATION_VARS`
-# does not scrub, each with its reason. The scrub's own comment says what it
-# takes: the variables that tell git where the repository is, so a reason
-# below that says "the scrub takes only locations" points there. Which variables
-# it scrubs is `crosslink.deliver`'s, and changing it is not this list's: a
-# reason here states why a name is not scrubbed today. A git that adds a name
-# reads red until it is scrubbed or given a reason here (#56, ruling 6.2).
+# does not scrub, each with its reason. A reason says why the name is not in
+# the tuple today: either what keeps it from reaching the clone, or that the
+# tuple as written leaves it out. Which variables are scrubbed is
+# `crosslink.deliver`'s, and a change to that is its own, outside #64. A git
+# that adds a name reads red until it is scrubbed or given a reason here (#56,
+# ruling 6.2).
 _NOT_SCRUBBED = {
     "GIT_CONFIG": (
         "read by `git config` alone, as git's documentation for that command"
@@ -61,34 +63,36 @@ _NOT_SCRUBBED = {
     ),
     "GIT_CONFIG_PARAMETERS": (
         "configuration a parent `git -c` hands its children, not where the"
-        " repository is, and the scrub takes only locations"
+        " repository is, so not one of the repository-location variables the"
+        " tuple's comment says it scrubs"
     ),
     "GIT_CONFIG_COUNT": (
         "configuration set through the environment, with its"
         " `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>`, not where the"
-        " repository is, and the scrub takes only locations"
+        " repository is, so not one of the repository-location variables the"
+        " tuple's comment says it scrubs"
     ),
     "GIT_IMPLICIT_WORK_TREE": (
         "git's own flag for the work tree beside an explicit `GIT_DIR`, which"
-        " git's setup reads only when `GIT_DIR` is set, and the scrub takes"
+        " git's setup reads only when `GIT_DIR` is set, and the tuple scrubs"
         " `GIT_DIR`"
     ),
     "GIT_GRAFT_FILE": (
-        "names the graft file, which changes the history git reads, not where"
-        " the repository is, and the scrub takes only locations"
+        "names the graft file git reads in place of the repository's own;"
+        " the tuple as written leaves it out"
     ),
     "GIT_NO_REPLACE_OBJECTS": (
-        "turns off replace refs, which changes the objects git reads, not"
-        " where the repository is, and the scrub takes only locations"
+        "turns off the replace refs git reads; the tuple as written leaves it"
+        " out"
     ),
     "GIT_REPLACE_REF_BASE": (
-        "names where replace refs are read from, which changes the objects git"
-        " reads, not where the repository is, and the scrub takes only"
-        " locations"
+        "names the ref prefix git reads replace refs under; the tuple as"
+        " written leaves it out"
     ),
     "GIT_SHALLOW_FILE": (
-        "names the shallow file, which changes the history git reads, not"
-        " where the repository is, and the scrub takes only locations"
+        "names the shallow file git reads in place of the repository's own,"
+        " and git sets it for a receive hook; the tuple as written leaves it"
+        " out"
     ),
 }
 
@@ -108,41 +112,53 @@ _SCRUBBED_OFF_GITS_LIST = {
 }
 
 
-def _defined_at_top(tree: ast.Module) -> set[str]:
-    """Every name a module binds by `def`, `class` or assignment, read in
-    each top-level statement and in the blocks of a compound one, and never
-    inside a function, a class or a comprehension."""
+_COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
 
-    names = set()
-    pending: list[ast.stmt] = list(tree.body)
+
+def _bound_by(node: ast.AST) -> set[str]:
+    """The module-level names one node binds by itself: a target, a `match`
+    capture, an `except ... as` name, or a walrus inside a comprehension,
+    whose own loop names are the comprehension's and not the module's."""
+
+    if isinstance(node, _COMPREHENSIONS):
+        return {
+            n.target.id
+            for n in ast.walk(node)
+            if isinstance(n, ast.NamedExpr) and isinstance(n.target, ast.Name)
+        }
+    if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+        return {node.id}
+    if isinstance(node, (ast.MatchAs, ast.MatchStar, ast.ExceptHandler)):
+        return {node.name} if node.name else set()
+    if isinstance(node, ast.MatchMapping):
+        return {node.rest} if node.rest else set()
+    return set()
+
+
+def _bound_at_top(tree: ast.Module) -> tuple[set[str], set[str]]:
+    """Every name a module binds in its own scope, as two sets: the names it
+    defines, by `def`, `class`, an assignment, a `for`, `with`, `match` or
+    `except` target or a walrus, and the names it imports, `__future__`
+    apart. Read in every top-level statement and in each block of a compound
+    one, and never inside a function, a class, a lambda or a comprehension's
+    own scope."""
+
+    defined: set[str] = set()
+    imported: set[str] = set()
+    pending: list[ast.AST] = list(tree.body)
     while pending:
         node = pending.pop()
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            names.add(node.name)
-            continue
-        if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
-            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-            for target in targets:
-                names.update(
-                    n.id for n in ast.walk(target) if isinstance(n, ast.Name)
-                )
-            continue
-        if isinstance(node, ast.TypeAlias) and isinstance(node.name, ast.Name):
-            names.add(node.name.id)
-            continue
-        for field in ("body", "orelse", "finalbody", "handlers"):
-            pending.extend(getattr(node, field, ()))
-    return names
-
-
-def _imported_at_top(tree: ast.Module) -> set[str]:
-    return {
-        alias.asname or alias.name.split(".")[0]
-        for node in tree.body
-        if isinstance(node, (ast.Import, ast.ImportFrom))
-        and not (isinstance(node, ast.ImportFrom) and node.module == "__future__")
-        for alias in node.names
-    }
+            defined.add(node.name)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            if not (isinstance(node, ast.ImportFrom) and node.module == "__future__"):
+                imported.update(a.asname or a.name.split(".")[0] for a in node.names)
+        elif isinstance(node, _COMPREHENSIONS):
+            defined |= _bound_by(node)
+        elif not isinstance(node, ast.Lambda):
+            defined |= _bound_by(node)
+            pending.extend(ast.iter_child_nodes(node))
+    return defined, imported
 
 
 def _declared_all(tree: ast.Module) -> set[str]:
@@ -164,11 +180,11 @@ def test_each_modules_all_holds_every_public_name_it_defines() -> None:
     missing = {}
     for path in modules:
         tree = ast.parse(path.read_text(encoding="utf-8"))
-        bound = _defined_at_top(tree)
+        bound, imported = _bound_at_top(tree)
         # The package's root defines nothing of its own: its public names
         # are the ones it imports from its modules.
         if path.name == "__init__.py":
-            bound |= _imported_at_top(tree)
+            bound |= imported
         public = {name for name in bound if not name.startswith("_")}
         gap = public - _declared_all(tree)
         if gap:
@@ -265,7 +281,8 @@ def test_the_class_b_list_names_exactly_the_vendored_checks() -> None:
 def test_the_scrubbed_git_variables_differ_from_gits_list_only_by_reason(
     tmp_path: Path,
 ) -> None:
-    # Run outside any repository, so the answer is git's and not a checkout's.
+    # git prints the list it was built with wherever it runs; a temporary
+    # directory keeps the run off this checkout.
     printed = subprocess.run(
         ["git", "rev-parse", "--local-env-vars"],
         cwd=tmp_path,
