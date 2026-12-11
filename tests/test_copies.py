@@ -593,7 +593,8 @@ def _named_flags(name: str, text: str) -> list[tuple[str | None, str, str]]:
     """Each flag `text` names, as the command it is read for, the flag and where.
 
     A flag on a fenced command line after `-m crosslink.<command>` is that
-    command's. A flag a backticked span opens with is read for the command
+    command's, read as the whole token, so one written `--flag=value` there
+    reads red. A flag a backticked span opens with is read for the command
     last mentioned before it, or for none before any mention; a flag left to
     another tool is not returned.
     """
@@ -615,7 +616,7 @@ def _named_flags(name: str, text: str) -> list[tuple[str | None, str, str]]:
                 found = re.fullmatch(r"crosslink\.(serve|produce)", token)
                 if found and tokens[index - 1] == "-m":
                     named.extend(
-                        (found.group(1), flag.split("=")[0], f"{name}, a command line")
+                        (found.group(1), flag, f"{name}, a command line")
                         for flag in tokens[index + 1:]
                         if flag.startswith("--")
                     )
