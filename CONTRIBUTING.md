@@ -64,6 +64,8 @@ is skipped: a comparison that compared nothing would read green.
    the change was verified; answer it with the command and its output rather
    than a summary of the output.
 4. Never commit directly to `main`.
+5. **A change that adds, moves or copies a registry** follows `AGENTS.md`,
+   *Registries*, and quotes what `python scripts/registry_census.py` prints.
 
 ### The auto-close trap
 

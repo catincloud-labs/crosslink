@@ -11,6 +11,14 @@ from, with the date it was read and what it was read against. This lead is
 living; the entries below it are the record: read each as of when it was
 written.
 
+## `AGENTS.md`, its opening paragraph, again
+
+Read 2026-12-10 against `main` at `d3dd16c`, in the change that adds the
+section `## Registries` to `AGENTS.md` (part of #61). The sentence listing
+what the file covers was rewritten to name that section. It read:
+
+> It covers the verification method, the change workflow, the repo conventions, the ASCII rule, living documents and records, the owner's workstation, the tests merged to main and the state of the tree.
+
 ## `README.md`, *What it offers, and what it does not*
 
 Read 2026-12-10 against `src/crosslink/conformance_calibration.py` at the
