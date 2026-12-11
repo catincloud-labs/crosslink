@@ -52,7 +52,7 @@ dbt's current spelling as dbt documents it, and each older spelling still
 read. It names no dbt version, because no check here runs dbt. It covers
 dbt-core, and does not claim dbt Fusion. It says what crosslink reads, and
 nothing about what it writes. The spellings read, and those left unread on
-purpose, each with its reason, are listed in
+purpose with the reason for each, are listed in
 [`registries/dbt-spelling.yml`](https://github.com/catincloud-labs/crosslink/blob/main/registries/dbt-spelling.yml).
 
 - **Tests.** The tests on a model under `models:`, and on each of its
