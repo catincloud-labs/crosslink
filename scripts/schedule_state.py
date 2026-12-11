@@ -30,7 +30,8 @@ is a schedule shown to be running.
 
 **Advisory.** The job is not a required check; making it one is an
 organisation ruleset's (#48, ruling 9.5). It reads with the run's own token,
-and the job is granted `actions: read` alone.
+and the job is granted `contents: read` for the checkout and `actions: read`
+for the workflows API, and nothing else.
 
 `judge` is a pure function of what is read, and `main` takes `gh` as a
 callable, so `tests/test_schedule_state.py` shows each arm against a `gh` it

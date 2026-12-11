@@ -91,8 +91,10 @@ on:
 
 permissions:
   contents: read
-  # `gh issue list`, `gh label list` and `gh issue create` in the filer, and
-  # `gh api` for dbt-utils' latest release. Granted in this file only.
+  # `gh issue list`, `gh label list` and `gh issue create` in the filer.
+  # Granted in this file only. The resolve step's `gh api` for dbt-utils'
+  # latest release reads a public repository and needs no permission here;
+  # it carries the token because `gh` will not call the API without one.
   issues: write
 
 # Two runs of this file at once could both find no open issue and both file.
@@ -107,9 +109,20 @@ jobs:
   dbt-newest:
     name: dbt newest
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The job's ceiling is above the two limited steps' sum and the rest. A
+    # job that reaches it is CANCELLED, and `failure()` does not hold for a
+    # cancelled job, so the filer would not run: a hang would end red with no
+    # issue. So the two steps that can hang, the resolve and the checks, carry
+    # limits of their own: a step past its `timeout-minutes` fails, the job
+    # goes on to the `if: failure()` step, and the filer files the red under
+    # its fail-closed key. A reading of GitHub's behaviour, not a measured run.
+    timeout-minutes: 30
     steps:
+      # The token is not left in `.git/config` while the checks read dbt's
+      # newest files: the filer reads it from its own step's env.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
@@ -122,6 +135,7 @@ jobs:
       # interpreter and the lock are the `tests` job's, so the only thing
       # that differs from a pull-request run is dbt's files.
       - name: Resolve the newest of dbt's published files
+        timeout-minutes: 10
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           JSONSCHEMA_REF: ${{ inputs.jsonschema_ref }}
@@ -137,6 +151,7 @@ jobs:
       # `--junitxml` is how the filer learns which check failed and what it
       # found; `--color=no` keeps the findings it reads plain text.
       - name: The dbt checks against those revisions
+        timeout-minutes: 10
         env:
           DBT_SPELLING_NEWEST: ${{ runner.temp }}/dbt-revisions.json
         run: |

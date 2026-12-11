@@ -441,7 +441,8 @@ jobs:
   # the schedule fires (#48, ruling 9.6), so the job is red until the first
   # scheduled run. A read that fails is red too. `scripts/schedule_state.py` says how, and is this
   # tree's own. Advisory: making it required is an organisation ruleset's.
-  # `actions: read` is what the workflows API needs, and all it is granted.
+  # It is granted `contents: read` for the checkout and `actions: read` for
+  # the workflows API, and nothing else.
   schedule-state:
     name: schedule state
     if: github.event_name == 'pull_request'

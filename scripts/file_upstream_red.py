@@ -237,19 +237,21 @@ def plan(reds: Sequence[Red], open_keys: dict[str, int]) -> Plan:
 
 
 def title(reds: Sequence[Red]) -> str:
-    """`type(scope): summary`, at most `_TITLE_MAX` characters."""
+    """`type(scope): summary`, at most `_TITLE_MAX` characters. A count
+    counts failing tests, not the findings they wrote."""
 
     first = reds[0]
+    tests = {red.test_id for red in reds}
     where = "dbt's newest spelling"
     if first.pin:
         how = "did not match its pin" if first.failure == "PinMismatch" else "could not be read"
         summary = f"dbt's published file for the pin {first.pin} {how}"
     elif first.kind == "run":
         summary = f"the run against {where} failed before pytest reported a test"
-    elif len(reds) == 1:
+    elif len(tests) == 1:
         summary = f"{where} fails {first.short_name}"
     else:
-        summary = f"{where} fails {len(reds)} checks, first {first.short_name}"
+        summary = f"{where} fails {len(tests)} checks, first {first.short_name}"
     # Cut, never elided: `...` reads as a trailing period to the title rule,
     # and the body carries the whole id anyway.
     return f"test(dbt): {summary}"[:_TITLE_MAX].rstrip(" .")

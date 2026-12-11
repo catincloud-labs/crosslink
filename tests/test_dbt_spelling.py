@@ -785,12 +785,16 @@ def test_the_readme_case_refuses_a_section_it_cannot_read(readme, expected):
 
 def test_the_daily_run_sets_the_variable_published_reads():
     """`.github/workflows/dbt-newest.yml` names the file of revisions by the
-    variable `published` reads, and resolves it with this module's command
-    line: a rename on either side reads the pins in the newest's place."""
+    variable `published` reads, resolves it with this module's command line,
+    and names in its `--at` refs each repository a pin reads: a rename on
+    either side reads the pins in the newest's place, or drops a dispatch's
+    ref."""
 
     workflow = (dbt_spelling.REGISTRY.parent.parent / ".github" / "workflows" / "dbt-newest.yml").read_text(encoding="utf-8")
     assert f"{dbt_spelling.NEWEST}: " in workflow
     assert "python tests/dbt_spelling.py --out " in workflow
+    named = set(re.findall(r'--at "([^"=]+)=', workflow))
+    assert named == {str(pin["repository"]) for pin in REGISTRY["pins"]}, named
 
 
 def _wheel(member: str) -> bytes:
@@ -816,6 +820,17 @@ def test_published_reads_each_pin_where_the_newest_file_says_unchecked(monkeypat
 
     assert sorted(read) == sorted((name, at["revision"], at.get("path", _pin(name)["path"])) for name, at in revisions.items())
     assert set(texts) == set(revisions)
+
+
+def test_without_the_newest_published_reads_each_pin_checked(monkeypatch):
+    """A pull-request run sets no `NEWEST`, and reads each pin checked
+    against its sha256 (#48, ruling 10.1)."""
+
+    monkeypatch.delenv(dbt_spelling.NEWEST, raising=False)
+    monkeypatch.setattr(dbt_spelling, "_fetch", lambda pin, at: b"planted")
+
+    with pytest.raises(dbt_spelling.PinMismatch, match="^pin 'dbt-utils': "):
+        dbt_spelling.published([_pin("dbt-utils")])
 
 
 def test_the_newest_of_each_pin_is_resolved_as_its_newest_field_says(monkeypatch):

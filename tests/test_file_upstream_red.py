@@ -16,11 +16,12 @@ observe. What is shown:
 - a new red files one issue, under `upstream:dbt` and `area:ci`; a red whose
   key is already open files nothing; and a run holding an open finding and a
   new one files the new one alone;
-- it fails closed: a red step with no junit, or a junit with nothing red in
-  it, files under the fail-closed key, and a `gh` that cannot read or write
+- it fails closed: a red step with no junit, a junit with nothing red in it,
+  or one that does not parse, files under the fail-closed key, and a `gh` that cannot read or write
   issues, or answers what is not a list of issues, ends the run non-zero;
 - a body over GitHub's limit drops the full reports and keeps every key, and
-  a repository without `area:ci` still gets its issue;
+  a repository without `area:ci`, or whose labels cannot be read, still gets
+  its issue;
 - the title passes this repository's title rule, judged by the vendored
   checker.
 """
@@ -166,11 +167,18 @@ def _passing(tmp_path: Path) -> Path:
     return path
 
 
+def _unparseable(tmp_path: Path) -> Path:
+    path = tmp_path / "truncated.xml"
+    path.write_text('<testsuite><testcase classname="c" name="test_cut"', encoding="utf-8")
+    return path
+
+
 @pytest.mark.parametrize(
     "junit",
     [
         pytest.param(lambda tmp_path: tmp_path / "absent.xml", id="no junit file"),
         pytest.param(_passing, id="a junit with nothing red"),
+        pytest.param(_unparseable, id="a junit that does not parse"),
     ],
 )
 def test_a_red_step_with_no_failing_test_files_under_the_fail_closed_key(tmp_path, junit):
@@ -213,8 +221,15 @@ def test_a_body_over_the_limit_drops_the_reports_and_keeps_every_key(tmp_path):
     assert all(f"{filer.KEY_MARKER} tests.test_dbt_spelling::test_{index} -->" in body for index in range(40))
 
 
-def test_a_repository_without_the_area_label_still_gets_its_issue(tmp_path):
-    gh = Gh(labels=["upstream:dbt"])
+@pytest.mark.parametrize(
+    "gh",
+    [
+        pytest.param(lambda: Gh(labels=["upstream:dbt"]), id="no area label"),
+        pytest.param(lambda: Gh(fail=["label list"]), id="a label read that fails"),
+    ],
+)
+def test_a_repository_without_the_area_label_still_gets_its_issue(tmp_path, gh):
+    gh = gh()
 
     assert _run(tmp_path, _junit(tmp_path, [_finding("one")]), gh) == 0
     (created,) = gh.created
