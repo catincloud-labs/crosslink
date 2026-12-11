@@ -68,9 +68,10 @@ on:
 permissions:
   contents: read
 
-# No job here is named `tests`, or anything else a required check matches. A
-# job skipped by its `if:` still reports, and a skipped report under a required
-# check's name would read as that check passing.
+# No job here is named anything a required check matches. The set is the
+# rulesets': `gh api repos/catincloud-labs/crosslink/rules/branches/main`
+# reads it. A job skipped by its `if:` still reports, and a skipped report
+# under a required check's name would read as that check passing.
 jobs:
   # The pushed tag, verified first so a wrong one fails in seconds and the
   # suite never runs for it.

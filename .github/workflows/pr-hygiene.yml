@@ -7,7 +7,9 @@ name: pr-hygiene
 #
 # The required-check context for an Actions job is the RENDERED job name:
 # `name:` if present, else the job id. This job deliberately has no `name:`
-# and its id MUST stay `pr-hygiene`. It is a required status check, and a
+# and its id MUST stay `pr-hygiene`. Which contexts are required status
+# checks is the organisation's rulesets' to say:
+# `gh api repos/catincloud-labs/crosslink/rules/branches/main` reads them. A
 # required check is matched by its context string, so adding a `name:` would
 # change the context just as surely as renaming the id: the check would never
 # report, and every merge would wait on a context nothing sends.
