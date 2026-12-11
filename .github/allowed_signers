@@ -35,4 +35,3 @@
 #     stop verifying, which is the honest state for them.
 
 dave@catincloudlabs.com namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICtY4kaFc4hc7+2qY7QAH3lqkOYkIcBJo3nLvud7/Jua
-planted@example.invalid namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIhoLJ3MmsRm2zd95JzTZpgrLeE2zXb8iebGqOXOBAdu
