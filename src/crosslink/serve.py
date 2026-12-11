@@ -153,12 +153,17 @@ __all__ = [
     "BODY_TOO_LARGE",
     "Comparer",
     "DEFAULT_BIND",
+    "EVENT_LISTENING",
+    "EVENT_REFUSED",
+    "EVENT_VERDICT",
     "LAYER_COMPARER",
     "LAYER_ENVELOPE",
     "LAYER_FRAME",
     "LEDGER_SUFFIX",
     "LENGTH_REQUIRED",
     "MAX_BODY_BYTES",
+    "OBJECTIVE_HELD",
+    "OBJECTIVE_NONE",
     "Outcome",
     "UNKNOWN_SENDER",
     "ledger_path",
@@ -179,6 +184,18 @@ LAYER_COMPARER = "comparer"
 UNKNOWN_SENDER = "unknown-sender"
 LENGTH_REQUIRED = "length-required"
 BODY_TOO_LARGE = "body-too-large"
+
+# The `event` of each line this module writes: a refusal, a verdict, and the
+# first line, which says what the process holds.
+EVENT_REFUSED = "refused"
+EVENT_VERDICT = "verdict"
+EVENT_LISTENING = "listening"
+
+# The `listening` line's `objective`: a standing objective read back from the
+# baseline file, or none, in which case the first accepted envelope is a
+# baseline.
+OBJECTIVE_HELD = "held"
+OBJECTIVE_NONE = "none"
 
 # The largest frame a receiver must accept: a header and a body of the frame's
 # stated maximum, `ration.frame.MAX_BODY_LENGTH`. The request body is one whole
@@ -209,6 +226,10 @@ if len({LAYER_FRAME, LAYER_ENVELOPE, LAYER_COMPARER}) != 3:
     raise RuntimeError("serve: two layers are one string, so a line cannot say which layer refused")
 if len({UNKNOWN_SENDER, LENGTH_REQUIRED, BODY_TOO_LARGE} - framing.CONTROLS) != 3:
     raise RuntimeError("serve: the comparer's own controls are not three strings apart from the frame's")
+if len({EVENT_REFUSED, EVENT_VERDICT, EVENT_LISTENING}) != 3:
+    raise RuntimeError("serve: two events are one string, so a line cannot say what it records")
+if len({OBJECTIVE_HELD, OBJECTIVE_NONE}) != 2:
+    raise RuntimeError("serve: the two objectives are one string, so the first line cannot say whether one is held")
 if MAX_BODY_BYTES < framing.HEADER_SIZE + framing.MAX_BODY_LENGTH:
     raise RuntimeError("serve: the ceiling refuses a frame whose body is within the frame's maximum")
 if _DIGITS.fullmatch(str(MAX_BODY_BYTES)) is None:
@@ -245,7 +266,7 @@ def _refused(
     response: dict[str, object] = {"layer": layer, "control": control, "reason": reason}
     record: dict[str, object] = {
         **base,
-        "event": "refused",
+        "event": EVENT_REFUSED,
         "layer": layer,
         "control": control,
         "detail": _one_line(reason),
@@ -255,7 +276,7 @@ def _refused(
 
 def _answered(verdict: DriftVerdict, base: dict[str, object]) -> Outcome:
     body: dict[str, object] = asdict(verdict)
-    return Outcome(200, body, {**base, "event": "verdict", **body})
+    return Outcome(200, body, {**base, "event": EVENT_VERDICT, **body})
 
 
 def _probe_writable(path: Path) -> None:
@@ -607,11 +628,11 @@ def serve(
     # The host is what was asked for and the port is what was got: a bind on
     # port 0 is answered with the port the kernel chose.
     comparer.note(
-        "listening",
+        EVENT_LISTENING,
         bind=f"{bind[0]}:{server.server_port}",
         senders=list(comparer.senders),
         baseline=str(baseline_path),
-        objective="held" if comparer.previous is not None else "none",
+        objective=OBJECTIVE_HELD if comparer.previous is not None else OBJECTIVE_NONE,
         ledger=str(comparer.ledger_path),
         ledgered=sorted(comparer.ledger),
     )

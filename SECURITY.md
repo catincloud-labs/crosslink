@@ -36,8 +36,11 @@ assert that it is safe.
 - **`crosslink.serve` binds a socket and decodes bytes another node sent.**
   That is the network-facing surface. A request is judged in a stated order,
   frame before envelope before comparison, and its module docstring gives
-  that order and every refusal. The address it binds is `DEFAULT_BIND` unless
-  the deployment passes another, and a body larger than `MAX_BODY_BYTES` is
+  that order. Each value its lines carry in `event`, `objective`, `layer`,
+  `control` and `kind` is in the table under *What the comparer and the
+  producer write* in `README.md`, except a frame control, which
+  `ration.frame` states. The address it binds is `DEFAULT_BIND` unless the
+  deployment passes another, and a body larger than `MAX_BODY_BYTES` is
   refused; both are in `src/crosslink/serve.py`. It has **no TLS and no
   authentication**: the frame gives integrity, ordering and versioning, and
   securing the network it crosses is the deployment's. The sender segment of

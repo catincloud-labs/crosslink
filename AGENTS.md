@@ -696,21 +696,25 @@ which take dagster-dex's rule.
 
 ### How a registry reaches its readers
 
-Ruled by [rulings 4.1 to 4.4](https://github.com/catincloud-labs/crosslink/issues/56#issuecomment-7601708310)
-and [ruling 4.5](https://github.com/catincloud-labs/crosslink/issues/56#issuecomment-7603041063).
+Ruled by [rulings 4.1 to 4.4](https://github.com/catincloud-labs/crosslink/issues/56#issuecomment-7601708310),
+[ruling 4.5](https://github.com/catincloud-labs/crosslink/issues/56#issuecomment-7603041063)
+and [ruling 4.7](https://github.com/catincloud-labs/crosslink/issues/56#issuecomment-7607061084).
 
 - **By a link to its home, or by a table a test holds equal to its home. No
   table is generated** (4.1).
 - A link from `README.md` to a file in `registries/` is an absolute link into
   this repository's `blob/main`, the README being the PyPI page too (4.1).
-- The deployer's vocabulary is stated in a table in `README.md`, by *Running
-  the comparer* and *Running the producer*, held equal to the constants in
-  `src/` by a test: the wire's controls, the comparer's layers and its own
-  refusals, the verdicts and `identity-mismatch`, and the producer's events.
-  The finding kinds are left out, their first reader being the library user,
-  whom `help()` reaches with the constants themselves (4.2). The comparer's
-  `event` values `refused`, `verdict` and `listening` join the table once
-  each has a constant (4.2, 7.3).
+- The deployer's vocabulary is stated in a table in `README.md`, *What the
+  comparer and the producer write*, after *Running the comparer* and
+  *Running the producer*, held equal to the constants in `src/` both ways by
+  `tests/test_deployer_vocabulary.py`: the wire's controls, the comparer's
+  layers, its own refusals and its `event` and `objective` values, the
+  verdicts and `identity-mismatch`, and the producer's events (4.2, 4.7,
+  7.3). The finding kinds are left out, their first reader being the library
+  user, whom `help()` reaches with the constants themselves (4.2). The test
+  reads every public string constant of `serve`, `service`, `produce` and
+  `wire`, and lists those it leaves untabled with their reasons, a registry
+  whose home is that test (4.7).
 - A test resolves every backticked path, every module or symbol a table's
   row names, and every link into this repository's tree, in `README.md` and
   `docs/design/*.md` (4.3). A link into the tree is a relative path or a

@@ -11,6 +11,34 @@ from, with the date it was read and what it was read against. This lead is
 living; the entries below it are the record: read each as of when it was
 written.
 
+## `AGENTS.md`, *Registries*, *How a registry reaches its readers*
+
+Read 2026-12-11 against `main` at `3d42f5a`, in the change that tables in
+`README.md` the values the comparer and the producer write (part of #62).
+That change gives the comparer's `event` values their constants and tables
+them, and #56's ruling 4.7 adds its `objective` values to the table and
+makes the list of constants left untabled a registry whose home is the test.
+The section's list of rulings and the bullet describing the table were
+rewritten to state that. They read:
+
+> Ruled by [rulings 4.1 to 4.4](https://github.com/catincloud-labs/crosslink/issues/56#issuecomment-7601708310) and [ruling 4.5](https://github.com/catincloud-labs/crosslink/issues/56#issuecomment-7603041063).
+
+and
+
+> - The deployer's vocabulary is stated in a table in `README.md`, by *Running the comparer* and *Running the producer*, held equal to the constants in `src/` by a test: the wire's controls, the comparer's layers and its own refusals, the verdicts and `identity-mismatch`, and the producer's events. The finding kinds are left out, their first reader being the library user, whom `help()` reaches with the constants themselves (4.2). The comparer's `event` values `refused`, `verdict` and `listening` join the table once each has a constant (4.2, 7.3).
+
+## `SECURITY.md`, *The surface, stated honestly*, the `crosslink.serve` bullet, again
+
+Read 2026-12-10 against `src/crosslink/serve.py` at `b4954dd`, and again
+2026-12-11 at `3d42f5a`, in the change that tables in `README.md` the values
+the comparer and the producer write (part of #62). The module docstring
+gives the order of the layers, and names neither `length-required` nor
+`body-too-large`, so *every refusal* was false. The sentence was rewritten to
+claim the order alone, and a sentence after it points at the table, as #56's
+ruling 8.2 rules. It read:
+
+> A request is judged in a stated order, frame before envelope before comparison, and its module docstring gives that order and every refusal.
+
 ## `docs/design/reduction-side.md`, its line citations, re-read at one commit
 
 Read 2026-12-11 against `main` at `a2bf5e8`, in the change that adds

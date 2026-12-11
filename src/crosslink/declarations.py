@@ -28,6 +28,9 @@ from .model import (
     DeclaredKey,
     ExternalSource,
     Metric,
+    SOURCE_COMBINATION,
+    SOURCE_RELATIONSHIPS,
+    SOURCE_UNIQUE,
     SemanticModel,
     definition_hash,
     source_identity,
@@ -321,7 +324,7 @@ def _composite_keys(model: str, entry: dict[str, Any], notes: list[str]) -> list
                 "than a column name; ignored"
             )
             continue
-        found.append(DeclaredKey(model=model, columns=named, source="combination"))
+        found.append(DeclaredKey(model=model, columns=named, source=SOURCE_COMBINATION))
     return found
 
 
@@ -346,7 +349,7 @@ def _single_column_keys(
             continue
         for name, payload in _entry_tests(column_entry, f"{model}.{column}", notes):
             if name == "unique":
-                found.append(DeclaredKey(model=model, columns=(column,), source="unique"))
+                found.append(DeclaredKey(model=model, columns=(column,), source=SOURCE_UNIQUE))
             elif name == "relationships" and isinstance(payload, dict):
                 join = _relationship_join(model, column, _test_arguments(payload), notes)
                 if join is not None:
@@ -383,7 +386,7 @@ def _relationship_join(
         from_columns=(column,),
         to_model=target,
         to_columns=(field,),
-        source="relationships",
+        source=SOURCE_RELATIONSHIPS,
     )
 
 
