@@ -552,7 +552,11 @@ class _Handler(BaseHTTPRequestHandler):
     # version, and not a product name.
     server_version = "comparer/1"
     sys_version = ""
-    # A sender that stalls mid-request holds a thread for this long, not forever.
+    # A sender that stalls mid-request holds a thread for this long, not
+    # forever. It is how long the producer waits on a silent connection,
+    # `POST_TIMEOUT_SECONDS` in `crosslink.produce`, and the two must match: a
+    # stall on the connection is then given up at both ends after one wait.
+    # `tests/test_copies.py` holds the two equal (#56, ruling 8.2).
     timeout = 30
 
     def do_POST(self) -> None:

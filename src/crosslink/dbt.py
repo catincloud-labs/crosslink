@@ -99,6 +99,11 @@ _SOURCE_CALL = re.compile(
 )
 
 _FALLBACK_NAME = "unnamed"
+# dbt's default `model-paths`, the paths a project that sets none reads its
+# models from: dbt's value, copied here. No step compares it with dbt, so a
+# person reads it against dbt's documentation in the change that moves the
+# revisions of dbt's files `registries/dbt-spelling.yml` pins (#48; #56,
+# ruling 8.2).
 _DEFAULT_MODEL_PATHS = ("models",)
 
 

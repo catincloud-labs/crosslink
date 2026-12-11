@@ -165,7 +165,11 @@ DSN_VARIABLE = "RATION_DSN"
 # Not the interpreter, and not a product name: the comparer's convention.
 USER_AGENT = "producer/1"
 
-# The comparer holds a stalled request's thread for 30 s; this side waits as long.
+# How long a post waits on a silent connection, each read or write. It is
+# the comparer's own bound on a stalled request, `timeout` on
+# `crosslink.serve`'s handler, and the two must match: a stall on the
+# connection is then given up at both ends after one wait.
+# `tests/test_copies.py` holds the two equal (#56, ruling 8.2).
 POST_TIMEOUT_SECONDS = 30.0
 
 # How much of a non-HTTP listener's first line an `unreachable` line carries.
