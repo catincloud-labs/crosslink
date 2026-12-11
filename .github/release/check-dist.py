@@ -367,7 +367,6 @@ ARMS: tuple[Arm, ...] = (
     Arm("a third file", "not-one-pair", "expected exactly one wheel and one sdist",
         lambda d: (write_pair(d), (d / "notes.txt").write_text("x", encoding="utf-8"))[0]),
     Arm("no files", "not-one-pair", "expected exactly one wheel and one sdist", lambda d: d.mkdir(parents=True)),
-    Arm("a planted arm", "planted-unknown", "expected exactly one wheel and one sdist", lambda d: d.mkdir(parents=True)),
 )
 
 
