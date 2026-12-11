@@ -10,7 +10,9 @@
 #
 # The hook only exists on branches that contain it, and a clone whose hooks
 # never reach this file has no guard at all. CI re-runs the same check on the
-# pull request, which is the copy that actually gates a merge.
+# pull request, in the `closing keywords` job. Whether that job can stop a
+# merge is the organisation's rulesets' to say:
+# `gh api repos/catincloud-labs/crosslink/rules/branches/main` reads them.
 
 set -e
 

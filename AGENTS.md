@@ -260,8 +260,10 @@ after the block.
     because `tests-3-13` has them, and a class without digits misses that job.
   - `.github/workflows/pr-hygiene.yml`: the verification-section gate and the
     deploy-label guard, which is why it listens for `labeled`. Its rendered
-    job name is the required-check context, so neither its job id may change
-    nor a `name:` be added; the file says why.
+    job name is its check context, the string a required check is matched
+    by, so neither its job id may change nor a `name:` be added; the file
+    says why. `gh api repos/catincloud-labs/crosslink/rules/branches/main`
+    reads the contexts the rulesets require.
   - The release path is two more workflows, in the release bullet below, and
     the daily run against dbt's newest files is one more, in the bullet after
     this one. List `.github/workflows/` for its files, never a number written
@@ -280,9 +282,10 @@ after the block.
   - The `schedule state` job in `checks.yml` reads the workflow's `state` and
     its latest run on every pull request, through `scripts/schedule_state.py`,
     also this tree's own, and is red when the state is not `active` or no
-    scheduled run has been created in two days; a dispatch never counts. It
-    is advisory: making it required is an organisation ruleset's (#48,
-    rulings 9.5 and 9.6).
+    scheduled run has been created in two days; a dispatch never counts (#48,
+    rulings 9.5 and 9.6). Whether it can stop a merge is the organisation's
+    rulesets' to say, and the command
+    `gh api repos/catincloud-labs/crosslink/rules/branches/main` reads them.
 - **The release path is `.github/workflows/publish.yml`, and nothing uploads
   from a private repository.** That file's name and its upload jobs'
   environments, `pypi` and `testpypi`, are what the trusted publishers on PyPI
