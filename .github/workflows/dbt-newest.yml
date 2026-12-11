@@ -17,8 +17,8 @@ name: dbt newest
 # WHY A FILE OF ITS OWN, AND NOT A JOB IN `checks.yml`:
 #
 #   - dbt's newest moves; a pull request here must not go red because dbt
-#     changed this morning. Nothing in this file runs on `pull_request`, and
-#     no ruleset names it (#48, ruling 9.3).
+#     changed this morning. Nothing in this file runs on `pull_request`
+#     (#48, ruling 9.3).
 #   - `checks.yml` grants `issues: read`, and filing needs `write`, granted
 #     here and nowhere else.
 #

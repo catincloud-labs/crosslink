@@ -102,8 +102,9 @@ env:
   PUBLISHER_REPOSITORY: catincloud-labs/crosslink
   PUBLISHER_WORKFLOW: publish.yml
 
-# No job here is named `tests`, or anything else a required check matches, for
-# the reason `release.yml` gives.
+# No job here is named anything a required check matches, for the reason
+# `release.yml` gives. The set is the rulesets':
+# `gh api repos/catincloud-labs/crosslink/rules/branches/main` reads it.
 jobs:
   gate:
     name: release checks

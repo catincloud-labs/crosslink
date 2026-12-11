@@ -183,12 +183,14 @@ jobs:
       - name: Commit-msg hook is executable
         run: python scripts/check_hook_mode.py .githooks/commit-msg
 
-  # The suite, on the floor of `requires-python`. This is the gating job, so
-  # the oldest interpreter the package claims is the one that can stop a
-  # merge; `tests (3.13)` below reports on the version above it.
+  # The suite, on the floor of `requires-python`, so the context `tests`
+  # reports on the oldest interpreter the package claims; `tests (3.13)` below
+  # reports on the version above it. Which contexts can stop a merge is the
+  # organisation's rulesets' to say:
+  # `gh api repos/catincloud-labs/crosslink/rules/branches/main` reads them.
   #
-  # Not a matrix: a matrix renames this to `tests (3.12)` and the required
-  # check `tests` never reports. A second interpreter is a second job with its
+  # Not a matrix: a matrix renames this to `tests (3.12)`, and the context
+  # `tests` would never report. A second interpreter is a second job with its
   # own name.
   tests:
     name: tests
@@ -218,7 +220,9 @@ jobs:
       # GitHub and PyPI, and checks each against its sha256, and
       # `tests/test_dbt_spelling_writes.py` validates what the builders of
       # `crosslink.conformance` write against the two schemas among them.
-      # They are in this job because this job is required (#48, ruling 9.3).
+      # They are in this job so that they are held to whatever the rulesets
+      # require of `tests` (#48, ruling 9.3), which
+      # `gh api repos/catincloud-labs/crosslink/rules/branches/main` reads.
       # A fetch that fails is red, naming the fetch, and is never a skip
       # (ruling 10.4).
       #
@@ -247,7 +251,7 @@ jobs:
           fi
 
   # The version above the floor: 3.13.
-  # The floor itself is exercised by `tests`, the gating job.
+  # The floor itself is exercised by `tests`.
   #
   # A second job rather than a matrix, for the reason `tests` gives. The name
   # is written exactly as a matrix would have produced it, so converting to one
@@ -256,7 +260,8 @@ jobs:
   # setup. The lock stays `--frozen`, so this run resolves the same pins as
   # `tests` on a different Python.
   #
-  # It reports and does not gate: `tests (3.13)` is not a required check.
+  # Whether `tests (3.13)` can stop a merge is the rulesets' to say:
+  # `gh api repos/catincloud-labs/crosslink/rules/branches/main` reads them.
   tests-3-13:
     name: tests (3.13)
     runs-on: ubuntu-latest
@@ -272,7 +277,7 @@ jobs:
         run: uv run --frozen --python 3.13 --extra test --extra service pytest -q
 
       # Same assertion as `tests`, and the same reason: an interpreter the
-      # gating job does not run is exactly where a collection error would turn
+      # job `tests` does not run is exactly where a collection error would turn
       # into a quiet green.
       - name: The suite is not empty
         run: |
@@ -313,7 +318,7 @@ jobs:
         run: python3 scripts/adr_preconditions.py docs/adr
 
   # A pull-request title becomes the commit history cites, so it takes
-  # the conventional-commit form (`AGENTS.md`, Change workflow). Advisory.
+  # the conventional-commit form (`AGENTS.md`, Change workflow).
   #
   # Each non-merge commit in the pull request is judged too, where the
   # repository's merge settings land it on `main`: its subject by the title's
@@ -339,7 +344,7 @@ jobs:
       # refused as unread rather than judged on what was seen.
       #
       # The listing is read once, with no retry. So a transient API error
-      # turns this advisory job red, and a re-run reads it again. It fails
+      # turns this job red, and a re-run reads it again. It fails
       # closed either way: an error exits non-zero, and a short read is
       # refused.
       - name: Read the pull request's commits
@@ -390,7 +395,7 @@ jobs:
   # and secrets and can be made to run a fork's code. A use is allowed only by
   # `# allow pull_request_target: <reason>` on the trigger's own line, and
   # each allowed use is printed. It reads the checked-out tree, so it runs on
-  # a push as well as on a pull request. Advisory.
+  # a push as well as on a pull request.
   #
   # The checker parses YAML, so the first step installs the PyYAML that
   # `scripts/pull_request_target_requirements.txt` pins, and Dependabot's
@@ -417,7 +422,7 @@ jobs:
   # It scans every `.github/**/*.yml|yaml` the pull request proposes, never a
   # named file, and refuses a tag, a bare hash or a stranger's publisher.
   # Dependabot (`.github/dependabot.yml`) is the mover; this is what makes a
-  # hand edit at a tag visible. Advisory.
+  # hand edit at a tag visible.
   third-party-pins:
     name: third-party pins
     runs-on: ubuntu-latest
@@ -442,7 +447,7 @@ jobs:
   # two days. A dispatch never counts, since it shows nothing about whether
   # the schedule fires (#48, ruling 9.6), so the job is red until the first
   # scheduled run. A read that fails is red too. `scripts/schedule_state.py` says how, and is this
-  # tree's own. Advisory: making it required is an organisation ruleset's.
+  # tree's own.
   # It is granted `contents: read` for the checkout and `actions: read` for
   # the workflows API, and nothing else.
   schedule-state:
