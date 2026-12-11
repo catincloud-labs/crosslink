@@ -30,6 +30,9 @@ job, which is required (#48, ruling 9.3). Without the network the fixture that
 fetches raises `FetchFailed`, naming the pin, and every case that validates
 errors; nothing skips (#48, ruling 10.4). The validator is `jsonschema`, a
 floor in the `test` extra (#48, ruling 10.2).
+`.github/workflows/dbt-newest.yml` runs this file daily against the newest
+of each schema instead, read unchecked, and files an issue on a red (#48,
+rulings 9.1 and 9.2; #54).
 """
 
 from __future__ import annotations
@@ -100,11 +103,12 @@ def test_every_builder_is_validated_and_each_exclusion_names_a_write():
 @pytest.fixture(scope="module")
 def schemas() -> dict[str, Any]:
     """Each schema pin's schema, fetched at its revision and checked against
-    its sha256. A fetch that fails raises `FetchFailed` here, naming the pin:
+    its sha256, or at the newest, unchecked, where the daily run says so
+    (#54). A fetch that fails raises `FetchFailed` here, naming the pin:
     never a skip (#48, ruling 10.4)."""
 
     pins = [pin for pin in REGISTRY["pins"] if pin["holds"] == "schema"]
-    return {name: json.loads(text) for name, text in dbt_spelling.pinned(pins).items()}
+    return {name: json.loads(text) for name, text in dbt_spelling.published(pins).items()}
 
 
 def _refusals(written: dict[str, str], schemas: dict[str, Any]) -> list[dbt_spelling.Refusal]:

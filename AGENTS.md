@@ -262,10 +262,27 @@ after the block.
     deploy-label guard, which is why it listens for `labeled`. Its rendered
     job name is the required-check context, so neither its job id may change
     nor a `name:` be added; the file says why.
-  - The release path is two more workflows, in the release bullet below, so
-    `.github/workflows/` holds four files. None of the four calls an action
-    from another repository of this organisation, and none reads a secret but
-    the run's own token.
+  - The release path is two more workflows, in the release bullet below, and
+    the daily run against dbt's newest files is one more, in the bullet after
+    this one. List `.github/workflows/` for its files, never a number written
+    here. None of them calls an action from another repository of this
+    organisation, and none reads a secret but the run's own token.
+- **`.github/workflows/dbt-newest.yml` runs the dbt checks against dbt's
+  newest files, daily and on dispatch, and never on a pull request** (#48,
+  rulings 9.1, 9.2 and 10.2). It runs `tests/test_dbt_spelling.py` and
+  `tests/test_dbt_spelling_writes.py` at the revisions `tests/dbt_spelling.py`
+  resolves, reading the registry through its one loader (#56, ruling 5.2),
+  and acts only on red. `scripts/file_upstream_red.py`, this tree's own,
+  ported from `dagster-dex`'s, files one issue labelled `upstream:dbt` for the
+  reds not already open, and fails closed; this is the one workflow granted
+  `issues: write`. Its preamble names its forced reds, dispatched one at a
+  time, each waited for (#48, ruling 9.2).
+  - The `schedule state` job in `checks.yml` reads the workflow's `state` and
+    its latest run on every pull request, through `scripts/schedule_state.py`,
+    also this tree's own, and is red when the state is not `active` or no
+    scheduled run has been created in two days; a dispatch never counts. It
+    is advisory: making it required is an organisation ruleset's (#48,
+    rulings 9.5 and 9.6).
 - **The release path is `.github/workflows/publish.yml`, and nothing uploads
   from a private repository.** That file's name and its upload jobs'
   environments, `pypi` and `testpypi`, are what the trusted publishers on PyPI
