@@ -26,6 +26,10 @@ and the passing arm is trusted only in a run where every refusing arm was
 seen to refuse. An arm that did not run, ran no test it should have, or
 skipped one is a failure, never a pass.
 
+First, `ARMS` is held equal to the directories beside this file other than
+`common/`, both ways: a directory with no arm would never run, and an arm with
+no directory would have nothing to copy. Where they differ, no arm runs.
+
 Before any arm, two positive controls. The first: `--python` imports
 `crosslink` from outside this tree, has pytest, and has neither of the other
 extras' distributions, so the arms show the `conformance` extra is enough.
@@ -135,6 +139,18 @@ ARMS = (
     # Last, so it is read only after every refusal above has been seen.
     Arm("correct", 0, ("passed",), lambda _: {}),
 )
+
+
+def unlisted() -> list[str]:
+    """`ARMS` against the arm directories beside this file, both ways.
+
+    `__pycache__` is left out, being Python's own and never an arm's.
+    """
+    present = {path.name for path in HERE.iterdir() if path.is_dir() and path.name not in (COMMON.name, "__pycache__")}
+    listed = {arm.directory for arm in ARMS}
+    return [f"{name}/ is beside this file and not in ARMS, so it would never run" for name in sorted(present - listed)] + [
+        f"ARMS lists {name!r}, which is not a directory beside this file" for name in sorted(listed - present)
+    ]
 
 
 def kind_of(failure: ET.Element) -> str:
@@ -295,8 +311,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     work.mkdir(parents=True, exist_ok=True)
 
+    verdicts = {"the arms against their directories": unlisted()}
     first, expected = control(args.python, work)
-    verdicts = {"control": first, "control, no extra": bare_control(args.bare, work)}
+    verdicts |= {"control": first, "control, no extra": bare_control(args.bare, work)}
     ran: dict[str, Rows] = {}
     if not any(verdicts.values()):
         for arm in ARMS:
@@ -311,7 +328,7 @@ def main(argv: list[str] | None = None) -> int:
     if any(verdicts.get(name, ["not run"]) for name in ["control", "control, no extra", *refusals]):
         print("A refusing arm did not refuse as built, so the passing arm is not trusted.")
     # Every arm by name, so one that never ran is a failure and not an absence.
-    every = ["control", "control, no extra", *(arm.directory for arm in ARMS), "across the arms"]
+    every = ["the arms against their directories", "control", "control, no extra", *(arm.directory for arm in ARMS), "across the arms"]
     not_run = [name for name in every if name not in verdicts]
     for name in not_run:
         print(f"::error::{name}: did not run")
