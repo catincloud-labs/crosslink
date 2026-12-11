@@ -36,8 +36,8 @@ permissions:
 # them. Do not edit them here. Nothing in this repository compares a copy
 # with another, so the cost is stated rather than discovered: an edit that
 # makes a copy differ is not blocked on the pull request that introduces
-# it. `scripts/adr_preconditions.py`
-# is the one script written for this tree, and it is edited here. Each guard's
+# it. Every other script under `scripts/` is written for this tree, and is
+# edited here. Each guard's
 # self-test runs before the guard, so a checker that has silently stopped
 # detecting anything goes red here rather than passing everything.
 jobs:
@@ -429,6 +429,35 @@ jobs:
         env:
           ORG: ${{ github.repository_owner }}
         run: python3 scripts/check_third_party_pins.py --org "$ORG" --tree .
+
+  # Whether the daily run against dbt's newest still runs (#48, ruling 9.5;
+  # #54). GitHub disables a public repository's scheduled workflows when no
+  # repository activity has occurred in 60 days, and names no notice; a
+  # disabled schedule files nothing, which is also what a quiet dbt looks
+  # like. So every pull request reads `.github/workflows/dbt-newest.yml`'s
+  # `state` and the time of its latest scheduled run, and this job is red
+  # when the state is not `active` or no scheduled run has been created in
+  # two days. A dispatch never counts, since it shows nothing about whether
+  # the schedule fires (#48, ruling 9.6), so the job is red until the first
+  # scheduled run. A read that fails is red too. `scripts/schedule_state.py` says how, and is this
+  # tree's own. Advisory: making it required is an organisation ruleset's.
+  # It is granted `contents: read` for the checkout and `actions: read` for
+  # the workflows API, and nothing else.
+  schedule-state:
+    name: schedule state
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: The daily run against dbt's newest is active and had a scheduled run in two days
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: python3 scripts/schedule_state.py --repo "$REPO" --workflow dbt-newest.yml
 
   # The coding standard, the Power of 10, read per class against the tree the
   # pull request proposes. `src` is class A - a stranger who installs the

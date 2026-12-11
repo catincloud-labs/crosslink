@@ -19,6 +19,17 @@ what the file covers was rewritten to name that section. It read:
 
 > It covers the verification method, the change workflow, the repo conventions, the ASCII rule, living documents and records, the owner's workstation, the tests merged to main and the state of the tree.
 
+## `AGENTS.md`, *Repo conventions*, the workflows' count
+
+Read 2026-12-10 against `.github/workflows/` at the change that adds the
+daily run against dbt's newest files (part of #54), from `main` at
+`d3dd16c`. The directory held four files at `main` and holds five with that
+change, so the count was false. The sentence was rewritten without a count,
+pointing to a listing of the directory, as #56's ruling 8.1 rules for a
+count written as a word. It read:
+
+> The release path is two more workflows, in the release bullet below, so `.github/workflows/` holds four files. None of the four calls an action from another repository of this organisation, and none reads a secret but the run's own token.
+
 ## `README.md`, *What it offers, and what it does not*
 
 Read 2026-12-10 against `src/crosslink/conformance_calibration.py` at the
