@@ -28,10 +28,10 @@ output any other way than as YAML.
 **It needs the network**, for the pinned schemas, and runs in the `tests`
 job, so it is held to whatever the rulesets require of `tests` (#48, ruling
 9.3), which `gh api repos/catincloud-labs/crosslink/rules/branches/main`
-reads. Without the network the fixture that
-fetches raises `FetchFailed`, naming the pin, and every case that validates
-errors; nothing skips (#48, ruling 10.4). The validator is `jsonschema`, a
-floor in the `test` extra (#48, ruling 10.2).
+reads. Without the network the fixture that fetches raises `FetchFailed`,
+naming the pin, and every case that validates errors; nothing skips (#48,
+ruling 10.4). The validator is `jsonschema`, a floor in the `test` extra
+(#48, ruling 10.2).
 `.github/workflows/dbt-newest.yml` runs this file daily against the newest
 of each schema instead, read unchecked, and files an issue on a red (#48,
 rulings 9.1 and 9.2; #54).

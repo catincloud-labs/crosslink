@@ -284,7 +284,7 @@ after the block.
     also this tree's own, and is red when the state is not `active` or no
     scheduled run has been created in two days; a dispatch never counts (#48,
     rulings 9.5 and 9.6). Whether it can stop a merge is the organisation's
-    rulesets' to say, and
+    rulesets' to say, and the command
     `gh api repos/catincloud-labs/crosslink/rules/branches/main` reads them.
 - **The release path is `.github/workflows/publish.yml`, and nothing uploads
   from a private repository.** That file's name and its upload jobs'
