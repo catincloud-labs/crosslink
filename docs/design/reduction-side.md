@@ -9,12 +9,10 @@
   `src/crosslink/conformance_calibration.py`, and the model-backed proposer
   at the bottom of `src/crosslink/generate.py` (`render_request`,
   `claude_proposer`, `GenerationError`)
-- **Reviewed:** 2026-11-10 - the passages that cited a decision recorded
-  outside this repository, or a commit, an issue or a pull request; the
-  line citations into `__init__.py`, `context.py` and `wire.py`, each
-  against the module; and the tier-1 table, counted against
-  `ProjectSourceContract`: it names all eighteen arms. Nothing else
-  re-read.
+- **Reviewed:** 2026-12-11 - every line reference, each against the file
+  it cites, at `a2bf5e8`: a range that did not hold there was rewritten,
+  and so were two passages the re-read found the cited code contradicts.
+  Nothing else re-read.
 
 A design document, as `docs/design/README.md` defines one: it **describes
 and never decides**. Every
@@ -57,10 +55,10 @@ reused, each a decision the code carries rather than makes:
 
 | departure | where it lands | what it refuses |
 | --- | --- | --- |
-| a key is a tuple of columns, always | `DeclaredKey.columns` (l.248-258); `is_composite` is `len > 1` | a single-column grain as a different kind of thing |
+| a key is a tuple of columns, always | `DeclaredKey.columns` (l.249); `is_composite` is `len > 1` (l.256-258) | a single-column grain as a different kind of thing |
 | there is no project directory | `ProjectDeclarations` has `format` and `name` and no path (l.408-417); `context.py` holds the construction question instead | a path-free format carrying an empty or misleading field |
 | freshness is a tri-state | `Freshness.NOT_APPLICABLE` (l.71-87) | "nothing to be stale about" reading as "checked, current" |
-| a required field refuses invention | `ExternalSource.system` required, `__post_init__` raises (l.145-155) | a fabricated source system indistinguishable from a declared one |
+| a required field refuses invention | `ExternalSource.system` required, `__post_init__` raises (l.145, l.152-154) | a fabricated source system indistinguishable from a declared one |
 
 The snapshot is `ProjectDeclarations` (l.398-438): `format`, `name`, six
 declaration nouns - `models`, `sources`, `declared_keys`, `declared_joins`,
@@ -69,9 +67,13 @@ counts sources too (l.419-435). `notes` is the one channel by which a reduction
 degrades *with a reason* rather than raising; every "never raises" claim
 below is honoured through it.
 
-Three predicates are called both by the reductions, for their notes, and by
-`findings`: `absent_join_sides` (l.193-205), `dangling_declaration_names`
-(l.208-223), `unknown_reader_names` (l.226-236). `source_identity`
+Three predicates hold rules the reductions' notes share with `findings`,
+each docstring saying so: `absent_join_sides` (l.193-205), which `findings`
+calls, and which the reductions reach through `dangling_declaration_names`
+(l.208-223), which both reductions call for their notes; and
+`unknown_reader_names` (l.226-236), which the asset-graph reduction calls
+for its notes, and whose rule the findings layer's stale-reader kind
+applies. `source_identity`
 (l.165-176) is the triple `(system, schema_name, table)`, *not* `identifier`,
 which omits the schema, and `source_sort_key` (l.179-190) orders a source
 collection and tolerates `None`. Each docstring names the disagreement that
@@ -103,7 +105,7 @@ at all (l.78-80), and `isinstance(project, EditableProject)` reads `False`.
 The records for why are ADR-0001 and ADR-0002, and the module docstring
 cites the first (l.5-9).
 
-**Construction is duck-typed.** `from_asset_graph` (l.199-270) reads three
+**Construction is duck-typed.** `from_asset_graph` (l.198-270) reads three
 attributes named structurally in two unexported protocols, `_AssetKey`
 (l.43-48, one attribute: `path`) and `_AssetDefinition` (l.51-68: the
 attributes `keys`, `metadata_by_key` and `asset_deps`). Nothing imports the orchestrator - the
@@ -141,11 +143,11 @@ covers lives there, once.
 `DbtProject` (l.105) is the second format. It takes `{relative path: text}`
 (l.117-123, backslashes
 normalised to forward slashes so a tree built on Windows reads identically);
-`from_directory` (l.233-283) is the only thing that touches a disk; a file
+`from_directory` (l.232-283) is the only thing that touches a disk; a file
 it cannot read, and one that a link resolves to outside the root, each
 become a walk note surfaced by `declarations()` rather than a raise or a
 read (l.252-264). It also stops at tier 2, with no `propose_edits`
-(l.105-113). The Dagster absence is structural; this one is provisional.
+(l.106-113). The Dagster absence is structural; this one is provisional.
 
 Three decisions its module docstring states (l.19-42), described here by
 what the code does:
@@ -165,8 +167,9 @@ what the code does:
   note for readers that do not exist (l.36-42).
 
 The walk in pieces: `_project_header` (l.287-320) reads `dbt_project.yml`
-and falls back to the name `"unnamed"` and `("models",)` with a note on every
-failure shape (missing, unreadable, not a mapping, no name);
+and falls back, with a note, to the name `"unnamed"` on every failure shape
+(missing, unreadable, not a mapping, no name), and to the model paths
+`("models",)` on the first three;
 `_normalized_model_paths` (l.461-534) reads `model-paths` for the router
 and the disk walk alike. It drops `.` segments, and empty segments except a
 leading one, which makes the entry absolute, so `./models`, `models/` and
@@ -203,7 +206,7 @@ key and no join there, as any other column test does. They read
 `dbt_utils.unique_combination_of_columns` (`_COMPOSITE_TEST` and
 `_COMPOSITE_NAMES` l.277-279, read by `_composite_keys` at l.308).
 An entry's tests are read under `tests:` and `data_tests:` both
-(`_entry_tests`, l.180-198), a test named by `test_name:` is read
+(`_entry_tests`, l.185-198), a test named by `test_name:` is read
 (`_test_names`, l.131-162), and a test's inputs are read beside its name or
 under `arguments:` (`_test_arguments`, l.165-177). How each form of dbt's
 spelling is read is
@@ -254,7 +257,7 @@ when written identically
 ### The construction question (`context.py`)
 
 `protocol.py` leaves construction out of the seam (l.23-27 of that file).
-`ProjectContext` (`context.py` l.32-61) holds it: two fields, `repo_root`
+`ProjectContext` (`context.py` l.31-61) holds it: two fields, `repo_root`
 (`None` with no repository) and `options`, the format's own coordinates,
 handed on untouched. Its docstring carries two rules: refuse an option you
 cannot honour rather than accept and ignore it, and **no secret arrives
@@ -269,7 +272,7 @@ takes a `ProjectContext`, so the contract is stated ahead of its consumer.
 `EditableProject` (`+ propose_edits()`) - and `tier_of` tests from the most
 specific down (l.112-126). Why tiers rather than capability flags is
 ADR-0001, whose own text says the design predates it. The tier-1 contract is
-behavioural: `declarations()` **must not raise** (l.56-66), which no
+behavioural: `declarations()` **must not raise** (l.58-66), which no
 shape check can see.
 
 `conformance.py` ships that behavioural half as an importable contract,
@@ -280,13 +283,13 @@ semantics, sources)` (l.244-255); every arm runs. What the arms assert, READ:
 | arm (tier 1, `ProjectSourceContract`, l.235-497) | the failure it exists for |
 | --- | --- |
 | `test_satisfies_the_tier_one_protocol`, `test_declares_a_stable_format_name` | shape, and a `format` a registry could resolve |
-| `test_an_empty_project_never_raises`, `test_malformed_input_never_raises`, `test_malformed_input_is_explained_rather_than_silent` | raising on absent or malformed input, or degrading with no note (l.29-34) |
+| `test_an_empty_project_never_raises`, `test_malformed_input_never_raises`, `test_malformed_input_is_explained_rather_than_silent` | raising on absent or malformed input, or degrading with no note (l.29-34, l.284-290) |
 | `test_a_malformed_source_declaration_never_raises_and_is_explained` | the same on the *other* parser, tested on its own (l.293-295) |
 | `test_a_single_column_key_is_read` | a one-column key not read, or read as anything but its one column (l.305-310) |
-| `test_a_composite_key_keeps_every_column_and_their_order` | a truncated key; the fixture has four columns, so a format that special-cases pairs fails it (l.101-105) |
+| `test_a_composite_key_keeps_every_column_and_their_order` | a truncated key; the fixture has four columns, so a format that special-cases pairs fails it (l.103-105) |
 | `test_a_declared_join_carries_both_sides` | a declared join read with a side or its columns missing (l.325-332) |
 | `test_a_dangling_join_side_is_agreed_by_notes_and_findings` | the notes and `findings` disagreeing about one snapshot - the tripwire for `absent_join_sides` (l.334-346) |
-| `test_a_key_listed_under_data_tests_is_read`, `test_a_composite_key_listed_under_data_tests_is_read` | a key listed under `data_tests:`, dbt's current key, on a column or on a model, read as no key (l.348-380) |
+| `test_a_key_listed_under_data_tests_is_read`, `test_a_composite_key_listed_under_data_tests_is_read` | a key listed under `data_tests:`, dbt's current key, on a column or on a model, read as no key (l.361-380) |
 | `test_a_composite_key_with_its_columns_under_arguments_is_read`, `test_a_join_with_its_inputs_under_arguments_is_read` | a composite's columns, or a relationship's `to` and `field`, under `arguments:`, where dbt asks for them, read as none (l.382-404) |
 | `test_semantic_models_and_metrics_are_read` | semantic models and metrics declared and not read (l.406-411) |
 | `test_an_external_source_is_read_and_attributed_to_its_reader` | a source read without its system, schema, table, columns or the model that reads it (l.415-425) |
@@ -374,11 +377,11 @@ near it (module docstring l.18-24; the loop itself is drawn in
 `write-path.md`, "The search, as a sequence"). This section describes only
 the adapter.
 
-Where it sits in the reduction's terms: a `ProposalRequest` (l.203-215)
+Where it sits in the reduction's terms: a `ProposalRequest` (l.202-215)
 carries the `ProjectTree` - the plain-data inputs `DagsterProject` is
-constructed from (`verify.py` l.62-82), so the proposer edits **the inputs to
+constructed from (`verify.py` l.61-84), so the proposer edits **the inputs to
 the reduction, never the reduction** (ADR-0002) - the stated `Delta`, and
-the refused `Attempt`s so far. A `TreeEdit` (l.84-175) sets or removes
+the refused `Attempt`s so far. A `TreeEdit` (l.83-175) sets or removes
 entries in the tree's models and in its three text mappings, and `apply`
 compiles it to a `Patch`, the same type a hand-written proposal is.
 
@@ -395,10 +398,10 @@ Three pieces, and what each may not do:
   applies the duplicate rule the schema cannot express: a repeated identical
   entry collapses, and a key given two values refuses (`_entries`,
   l.381-390). Every model value is built by `ProjectModel`'s own
-  constructor (l.400-403).
+  constructor (l.403-415).
 - **`claude_proposer`** (l.482-525) takes an injectable client shaped like
   the SDK's; when omitted, `anthropic` is imported in this function alone
-  (l.505-508) - the `generate` optional extra, the `generate` entry under
+  (l.504-507) - the `generate` optional extra, the `generate` entry under
   `pyproject.toml`'s `[project.optional-dependencies]`, which says the
   coupling a package declares should be exactly the coupling its code has -
   and the client finds its credentials in the operator's environment on each
@@ -413,7 +416,7 @@ an edit doing more than the delta states is refused even if the extra work
 looks like an improvement - the oracle's "closes means equals" rule, stated
 to the searcher in advance. Not read: any calibration run of this adapter
 against a live model. The suite exercises it with a duck-typed stand-in
-(l.301-307); the roadmap's step 5 says "if the model disappoints, the system
+(l.303-304); the roadmap's step 5 says "if the model disappoints, the system
 still accepts human patches and proves they did what was intended".
 
 ## Sharp edges a reader should carry
