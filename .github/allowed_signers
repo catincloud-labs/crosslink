@@ -6,7 +6,11 @@
 # and uploads nothing and creates no release for a tag that is not verified.
 # release.yml shows the verifier refusing a tag that is unsigned, lightweight,
 # signed by a key not named here, or carrying a signature made for another tag,
-# on every pull request and before every release.
+# on every pull request and before every release. publish.yml's build job
+# reads every key here against the signing keys GitHub lists for the account
+# .github/CODEOWNERS names, on every pull request and before every release,
+# and is red on a key the account does not list. The account may list keys
+# this file does not name.
 #
 # What this file cannot do: it travels in the same tree as the tag it vouches
 # for, so whoever can cut a v* tag can point one at a tree that trusts their own
@@ -20,8 +24,9 @@
 # author, so this file publishes nothing they did not.
 #
 # ROTATION, edited in the same change that starts using the new key:
-#   - RETIRED key: keep its line and add valid-before="YYYYMMDD" at least two
-#     days after the UTC date of the last tag it signed. git checks a key
+#   - RETIRED key: keep its line, add valid-before="YYYYMMDD" at least two
+#     days after the UTC date of the last tag it signed, and keep the key
+#     registered on GitHub as a signing key, which build reads. git checks a key
 #     against the tag's own date, so the tags it signed keep verifying, and
 #     deleting the line un-verifies all of them. Two days, because a bare date
 #     is midnight at the start of that day in the verifier's time zone.
