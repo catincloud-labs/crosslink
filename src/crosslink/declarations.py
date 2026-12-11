@@ -26,11 +26,11 @@ import yaml
 from .model import (
     DeclaredJoin,
     DeclaredKey,
+    ExternalSource,
+    Metric,
     SOURCE_COMBINATION,
     SOURCE_RELATIONSHIPS,
     SOURCE_UNIQUE,
-    ExternalSource,
-    Metric,
     SemanticModel,
     definition_hash,
     source_identity,

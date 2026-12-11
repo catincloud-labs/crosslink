@@ -374,7 +374,7 @@ those constants both ways.
 | comparer | `"kind": "no-drift"` | `service.NO_DRIFT` | compared, and nothing moved |
 | comparer | `"kind": "drift"` | `service.DRIFT` | compared, and something moved; the line lists the layers that changed, which may be none when only the snapshot digest did |
 | comparer | `"event": "refused"` | `serve.EVENT_REFUSED` | a request refused, its layer and its control saying where and why |
-| comparer | `"layer": "frame"` | `serve.LAYER_FRAME` | refused by the frame, before the body was read |
+| comparer | `"layer": "frame"` | `serve.LAYER_FRAME` | refused by the frame decode, before the envelope was decoded |
 | comparer | `"layer": "envelope"` | `serve.LAYER_ENVELOPE` | refused by the envelope decode |
 | comparer | `"layer": "comparer"` | `serve.LAYER_COMPARER` | refused by the comparer itself |
 | comparer | `"control": "unknown-sender"` | `serve.UNKNOWN_SENDER` | the path names no sender the process was started with |

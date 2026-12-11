@@ -9,8 +9,9 @@ a copy. This file holds the copies:
 
   - the table under *What the comparer and the producer write* in
     `README.md`, both ways (rulings 4.2 and 4.7): each row states the value
-    its constant holds, and each public string constant of the modules that
-    write a line has a row, or is in `_NOT_TABLED` with its reason;
+    its constant holds and, in *Written by*, the process whose module
+    defines the constant, and each public string constant of the modules
+    that write a line has a row, or is in `_NOT_TABLED` with its reason;
   - the codes `SECURITY.md` and `docs/design/write-path.md` name in
     backticks, fenced blocks included, one way (ruling 8.2): each is a value
     of one of the package's sets, or of `ration.frame`'s controls for a
@@ -19,7 +20,11 @@ a copy. This file holds the copies:
     where a document still names the old one;
   - the deployer's names, `DSN_VARIABLE`, `USER_AGENT` and `DEFAULT_BIND`,
     equal to what `README.md`, `SECURITY.md` and `write-path.md` state
-    (ruling 8.2).
+    (ruling 8.2). Each is read by its shape, in prose and in fenced blocks,
+    backticked or not. Every IPv4 address with a port in those documents is
+    read as a statement of `DEFAULT_BIND`: a document showing another
+    address, such as one bound for a deployment, would read red here, and
+    the shape would then need narrowing.
 
 The field a row names beside its value, such as `"event"`, is read by a
 person: it is a literal of the code that writes the line, and no constant
@@ -49,7 +54,7 @@ _HEADING = "## What the comparer and the producer write"
 #: https://github.com/catincloud-labs/crosslink/issues/56#issuecomment-7607061084).
 _NOT_TABLED = {
     "serve.DEFAULT_BIND": "the address the comparer binds by default, a deployer's name held below",
-    "serve.LEDGER_SUFFIX": "the suffix of the ledger file's name, which no line carries",
+    "serve.LEDGER_SUFFIX": "the suffix of the ledger file's name, which no line carries as a value of its own",
     "produce.DSN_VARIABLE": "the environment variable the producer reads, a deployer's name held below",
     "produce.USER_AGENT": "the User-Agent the producer sends, a deployer's name held below",
     "wire.FINGERPRINT_KIND": "the payload kind inside the envelope, which no line carries",
@@ -68,12 +73,15 @@ _NOT_CODES = {
     "budget": "a parameter of `generate`",
     "control": "a field of the comparer's line",
     "diff": "a function of `crosslink.delta`",
+    "event": "a field of each line either process writes",
     "generate": "a function, and a module, of the package",
     "git": "the program `crosslink.deliver` runs",
     "isinstance": "Python's own function",
+    "kind": "a field of the comparer's verdict line",
     "layer": "a field of the comparer's line",
     "model-paths": "a key of a dbt project's header file",
     "no": "a cell of the seam table, read by `tests/test_documents.py`",
+    "objective": "a field of the comparer's first line",
     "observe": "a function of `crosslink.service`",
     "ration": "the package the frame codec is in",
     "verify": "a function, and a module, of the package",
@@ -86,7 +94,7 @@ _NAME_DOCUMENTS = ("README.md", "SECURITY.md", "docs/design/write-path.md")
 _NAMES = {
     "serve.DEFAULT_BIND": re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}:\d{1,5}\b"),
     "produce.DSN_VARIABLE": re.compile(r"\b[A-Z][A-Z0-9_]*_DSN\b"),
-    "produce.USER_AGENT": re.compile(r"(?<=`)[a-z][a-z-]*/\d+(?=`)"),
+    "produce.USER_AGENT": re.compile(r"(?<![\w/.-])[a-z][a-z-]*/\d+(?![\w/.])"),
 }
 
 
@@ -113,13 +121,18 @@ def _written() -> dict[str, str]:
     return {dotted: value for module in _WRITERS for dotted, value in _public_strings(module).items()}
 
 
-def _table() -> dict[str, str]:
-    """The README table's rows, as ``{constant: value}``."""
+#: The process that writes the values of each module in `_WRITERS`: the
+#: producer writes `produce`'s, and the comparer the rest.
+_WRITTEN_BY = {"serve": "comparer", "service": "comparer", "wire": "comparer", "produce": "producer"}
+
+
+def _table() -> dict[str, tuple[str, str]]:
+    """The README table's rows, as ``{constant: (written by, value)}``."""
 
     text = (REPO / "README.md").read_text(encoding="utf-8")
     assert text.count(_HEADING + "\n") == 1, f"README.md has no one section {_HEADING!r}"
     section = text.split(_HEADING + "\n", 1)[1].split("\n## ", 1)[0]
-    rows: dict[str, str] = {}
+    rows: dict[str, tuple[str, str]] = {}
     for line in section.splitlines():
         if not line.startswith("|") or re.fullmatch(r"[|\s:-]+", line):
             continue
@@ -130,18 +143,20 @@ def _table() -> dict[str, str]:
         constant = re.fullmatch(r"`([a-z]+\.[A-Z_]+)`", cells[2])
         assert written and constant, f"a row this file cannot read: {line}"
         assert constant.group(1) not in rows, f"two rows name {constant.group(1)}"
-        rows[constant.group(1)] = written.group(1)
+        rows[constant.group(1)] = (cells[0], written.group(1))
     return rows
 
 
 def test_each_row_states_the_value_its_constant_holds() -> None:
     wrong = {}
-    for dotted, value in _table().items():
-        module, name = dotted.split(".")
+    for dotted, (writer, value) in _table().items():
+        module = dotted.split(".")[0]
         if module not in _WRITERS or dotted not in _written():
             wrong[dotted] = f"{value!r}, and no public string constant of the writers is named so"
         elif _constant(dotted) != value:
             wrong[dotted] = f"{value!r}, where the constant holds {_constant(dotted)!r}"
+        elif writer != _WRITTEN_BY[module]:
+            wrong[dotted] = f"written by {writer!r}, where {module!r} is the {_WRITTEN_BY[module]}'s"
     assert not wrong, f"rows the constants do not hold: {wrong}"
 
 
@@ -176,6 +191,9 @@ def _code_shaped(document: str) -> set[str]:
 
 
 def test_each_code_the_documents_name_is_a_value_of_its_set() -> None:
+    """Read against the union of the sets: a document does not say which set
+    a code it names is of, so a code is held to be a value of one of them."""
+
     unknown = {
         document: sorted(_code_shaped(document) - _codes() - set(_NOT_CODES))
         for document in _CODE_DOCUMENTS
