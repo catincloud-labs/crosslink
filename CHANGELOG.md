@@ -11,6 +11,15 @@ from, with the date it was read and what it was read against. This lead is
 living; the entries below it are the record: read each as of when it was
 written.
 
+## `AGENTS.md`, *Registries*, its lead
+
+Read 2026-12-11 against `main` at `b1496c0`, in the change that builds #56's
+ruling 8.8 (refs #56). Each of #56's sub-issues had merged, so the clause
+saying some had not landed was false. The sentence was rewritten to say that
+each has landed. It read:
+
+> The builds that bring the tree to these rules are #56's sub-issues, and some have not landed: a rule whose build has not landed says what the tree is brought to, and is not a reading of it.
+
 ## `AGENTS.md`, *Registries*, *How a registry reaches its readers*
 
 Read 2026-12-11 against `main` at `3d42f5a`, in the change that tables in

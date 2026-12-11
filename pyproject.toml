@@ -11,6 +11,11 @@ name = "catincloud-crosslink"
 version = "0.2.0"
 description = "A project format reduced from an orchestrated asset graph, and the write path back to it"
 readme = "README.md"
+# This field and `LICENSE` state one fact, and are kept apart on purpose: the
+# field is the SPDX expression the built metadata carries, and `LICENSE` is
+# the text. `.github/release/check-dist.py` holds the built metadata; nothing
+# holds the field to the text, which a person reads against it in the change
+# that changes the licence (#56, ruling 8.8).
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"

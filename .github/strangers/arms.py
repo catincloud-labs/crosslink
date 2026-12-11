@@ -58,7 +58,12 @@ HERE = Path(__file__).resolve().parent
 TREE = HERE.parents[1]
 COMMON = HERE / "common"
 
-#: Read from the outer environment by pytest, so never passed on.
+#: Read from the outer environment by the pytest run an arm starts, so never
+#: passed on: `PYTEST_ADDOPTS` and `PYTEST_PLUGINS` are pytest's, and
+#: `PYTHONPATH` is Python's. Nothing compares the names with their source: a
+#: person reads them against pytest's and Python's documented environment
+#: variables, in the change that moves the pytest pin or the interpreters
+#: (#56, ruling 8.8).
 SCRUBBED = ("PYTEST_ADDOPTS", "PYTEST_PLUGINS", "PYTHONPATH")
 
 #: The class every arm's `test_format.py` wires the contract to.
