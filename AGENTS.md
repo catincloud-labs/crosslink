@@ -4,9 +4,8 @@ Operating rules for AI coding agents, and for humans skimming for the sharp
 edges. It covers the verification method, the change workflow, the repo
 conventions, the ASCII rule, living documents and records, the owner's
 workstation, the tests merged to main, the registries and the state of the
-tree. It grows
-with the tree - sections get added when there is something to describe, not
-before.
+tree. It grows with the tree - sections get added when there is something to
+describe, not before.
 
 ## Verification method
 
@@ -603,21 +602,24 @@ control's arms and a contract's stated refusals are counted by clause.
 How this repository keeps its registries: the lists, values and tables it
 keeps by hand. Each rule below was ruled on #56 and links to its ruling,
 which holds the reasoning; nothing here restates it. The builds that bring
-the tree to these rules are #56's sub-issues.
+the tree to these rules are #56's sub-issues, and some have not landed: a
+rule whose build has not landed says what the tree is brought to, and is not
+a reading of it.
 
 The model is dagster-dex's section *Registries* at `2ba28ee`. Its rulings on
 catincloud-labs/dagster-dex#249 count here where their reason holds for this
-repository, a departure from one is written beside the rule it departs from,
-and a later change to dagster-dex's convention reaches this repository only
-as a decision ruled here
+repository: whether a reason holds is proposed by a session and ruled by the
+owner, decision by decision, and a ruling made on one of that epic's builds
+is not precedent here. A departure from one is written beside the rule it
+departs from, and a later change to dagster-dex's convention reaches this
+repository only as a decision ruled here
 ([decision 1](https://github.com/catincloud-labs/crosslink/issues/56#issuecomment-7600581826)).
 
 ### What a registry is
 
 Ruled by [rulings 2.1 and 2.2](https://github.com/catincloud-labs/crosslink/issues/56#issuecomment-7601490312),
 which take dagster-dex's definition and what it leaves out. What the census
-below prints is sorted by it
-([ruling 9.2](https://github.com/catincloud-labs/crosslink/issues/56#issuecomment-7602304541)).
+below prints is sorted by it (2.1).
 
 - **A registry is a list, a value or a table, kept by hand, that states a fact
   about the package, its tree, or an interface it depends on.** That includes
@@ -643,8 +645,8 @@ below prints is sorted by it
   calibration tables 2.2 leaves out, by *Tests merged to main*; and dated
   measurements, each a reading of its day. The per-file
   `SPDX-License-Identifier` headers are not registries: each is its file's
-  own declaration. The vendored files are the set *Repo conventions* names,
-  changed only at their source (2.1).
+  own declaration. The vendored files left out are the set *Repo conventions*
+  names (2.1).
 - **Whom the registries serve first:** end users, then contributors and
   maintainers. Among end users, in this order: someone deploying the producer
   and the comparer, then someone using the library in their own code, then
@@ -689,9 +691,9 @@ and [ruling 4.5](https://github.com/catincloud-labs/crosslink/issues/56#issuecom
   `src/` by a test: the wire's controls, the comparer's layers and its own
   refusals, the verdicts and `identity-mismatch`, and the producer's events.
   The finding kinds are left out, their first reader being the library user,
-  whom `help()` reaches with the constants themselves (4.2). A value the
-  comparer writes as a literal joins the table once it is a constant (4.2,
-  7.3).
+  whom `help()` reaches with the constants themselves (4.2). The comparer's
+  `event` values `refused`, `verdict` and `listening` join the table once
+  each has a constant (4.2, 7.3).
 - A test resolves every backticked path, every module or symbol a table's
   row names, and every link into this repository's tree, in `README.md` and
   `docs/design/*.md` (4.3). A link into the tree is a relative path or a
