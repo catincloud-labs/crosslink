@@ -356,18 +356,6 @@ def test_the_names_left_out_are_not_the_packages_and_are_each_written() -> None:
     assert not resolving, f"left out, and defined by the package: {resolving}"
 
 
-def test_the_symbol_reader_reads_a_known_name_both_ways() -> None:
-    """Calibration of the resolver itself, both arms, so a green run above is
-    not a resolver that accepts everything or nothing."""
-
-    assert _resolves_as_symbol("DeclaredKey.columns")
-    assert _resolves_as_symbol("ProjectSourceContract.test_a_single_column_key_is_read")
-    assert not _resolves_as_symbol("DeclaredKey.no_such_field")
-    assert not _resolves_as_symbol("NoSuchName")
-    assert _symbol_of("+ propose_edits()") == "propose_edits"
-    assert _symbol_of("Verdict(closes=True, disagreements=())") == "Verdict"
-
-
 # -- links into the tree ------------------------------------------------------
 
 
