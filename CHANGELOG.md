@@ -11,6 +11,112 @@ from, with the date it was read and what it was read against. This lead is
 living; the entries below it are the record: read each as of when it was
 written.
 
+## `docs/design/reduction-side.md`, its line citations, re-read at one commit
+
+Read 2026-12-11 against `main` at `a2bf5e8`, in the change that adds
+`tests/test_documents.py` (part of #63). #56's ruling 8.5 has every line
+range on the page checked at the commit its `Reviewed` names. A range held
+when it is exactly where the thing it cites is: a definition from its
+decorator or `def` line to the last line of its body, a passage by the lines
+that carry it. Those that did not hold were rewritten, sixteen passages in
+the sections *The neutral model, and its four departures*, *The asset-graph
+format*, *The dbt format*, *The parsers*, *The construction question*, *The
+seam, and the contract that checks it* and *The proposer adapter*. They
+read:
+
+> | a key is a tuple of columns, always | `DeclaredKey.columns` (l.248-258); `is_composite` is `len > 1` | a single-column grain as a different kind of thing |
+
+and
+
+> | a required field refuses invention | `ExternalSource.system` required, `__post_init__` raises (l.145-155) | a fabricated source system indistinguishable from a declared one |
+
+and
+
+> **Construction is duck-typed.** `from_asset_graph` (l.199-270) reads three attributes named structurally in two unexported protocols, `_AssetKey` (l.43-48, one attribute: `path`) and `_AssetDefinition` (l.51-68: the attributes `keys`, `metadata_by_key` and `asset_deps`).
+
+and
+
+> It takes `{relative path: text}` (l.117-123, backslashes normalised to forward slashes so a tree built on Windows reads identically); `from_directory` (l.233-283) is the only thing that touches a disk; a file it cannot read, and one that a link resolves to outside the root, each become a walk note surfaced by `declarations()` rather than a raise or a read (l.252-264).
+
+and
+
+> It also stops at tier 2, with no `propose_edits` (l.105-113).
+
+and
+
+> An entry's tests are read under `tests:` and `data_tests:` both (`_entry_tests`, l.180-198), a test named by `test_name:` is read (`_test_names`, l.131-162), and a test's inputs are read beside its name or under `arguments:` (`_test_arguments`, l.165-177).
+
+and
+
+> `ProjectContext` (`context.py` l.32-61) holds it: two fields, `repo_root` (`None` with no repository) and `options`, the format's own coordinates, handed on untouched.
+
+and
+
+> The tier-1 contract is behavioural: `declarations()` **must not raise** (l.56-66), which no shape check can see.
+
+and
+
+> | `test_an_empty_project_never_raises`, `test_malformed_input_never_raises`, `test_malformed_input_is_explained_rather_than_silent` | raising on absent or malformed input, or degrading with no note (l.29-34) |
+
+and
+
+> | `test_a_composite_key_keeps_every_column_and_their_order` | a truncated key; the fixture has four columns, so a format that special-cases pairs fails it (l.101-105) |
+
+and
+
+> | `test_a_key_listed_under_data_tests_is_read`, `test_a_composite_key_listed_under_data_tests_is_read` | a key listed under `data_tests:`, dbt's current key, on a column or on a model, read as no key (l.348-380) |
+
+and
+
+> Where it sits in the reduction's terms: a `ProposalRequest` (l.203-215) carries the `ProjectTree` - the plain-data inputs `DagsterProject` is constructed from (`verify.py` l.62-82), so the proposer edits **the inputs to the reduction, never the reduction** (ADR-0002) - the stated `Delta`, and the refused `Attempt`s so far.
+
+and
+
+> A `TreeEdit` (l.84-175) sets or removes entries in the tree's models and in its three text mappings, and `apply` compiles it to a `Patch`, the same type a hand-written proposal is.
+
+and
+
+> Every model value is built by `ProjectModel`'s own constructor (l.400-403).
+
+and
+
+> **`claude_proposer`** (l.482-525) takes an injectable client shaped like the SDK's; when omitted, `anthropic` is imported in this function alone (l.505-508) - the `generate` optional extra, the `generate` entry under `pyproject.toml`'s `[project.optional-dependencies]`, which says the coupling a package declares should be exactly the coupling its code has - and the client finds its credentials in the operator's environment on each call, so the adapter keeps none (l.493-497).
+
+and
+
+> The suite exercises it with a duck-typed stand-in (l.301-307); the roadmap's step 5 says "if the model disappoints, the system still accepts human patches and proves they did what was intended".
+
+## `docs/design/reduction-side.md`, *The neutral model, and its four departures* and *The dbt format*
+
+Read 2026-12-11 against `src/crosslink/model.py`, `findings.py`,
+`project.py` and `dbt.py` at `a2bf5e8`, in the same re-read. `findings`
+calls only `absent_join_sides` of the three predicates, and the dbt
+reduction does not call `unknown_reader_names`. `_project_header` falls
+back to the default model paths only where the file is missing, unreadable
+or not a mapping; with no name, it still reads them. The sentence and the
+clause were rewritten to what the code does. They read:
+
+> Three predicates are called both by the reductions, for their notes, and by `findings`: `absent_join_sides` (l.193-205), `dangling_declaration_names` (l.208-223), `unknown_reader_names` (l.226-236).
+
+and
+
+> `_project_header` (l.287-320) reads `dbt_project.yml` and falls back to the name `"unnamed"` and `("models",)` with a note on every failure shape (missing, unreadable, not a mapping, no name);
+
+## `docs/design/README.md`, its lead and *The header*
+
+Read 2026-12-11 against `main` at `a2bf5e8`, in the change that adds
+`tests/test_documents.py` (part of #63). That test reads each design
+document's header, so the lead's first sentence went false with it, and was
+rewritten to name the test. #56's ruling 8.3 makes a commit in `Reviewed`
+required of a page that cites code by line, so the sentence making it
+optional was rewritten to say so. They read:
+
+> No check reads the header below.
+
+and
+
+> It may also name the commit of this repository the page was judged at, in backticks.
+
 ## `AGENTS.md`, its opening paragraph, again
 
 Read 2026-12-10 against `main` at `d3dd16c`, in the change that adds the
