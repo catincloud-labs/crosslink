@@ -355,7 +355,8 @@ jobs:
       # What the project page will show and what an install will fetch, read
       # from the files rather than from pyproject.toml, because the build
       # backend assembles the metadata. The check is shown refusing first: a
-      # pair of files per refusal, each wrong in one way, and one built right.
+      # pair of files per arm, each wrong in one way, with an arm for every
+      # cause the check refuses for, and one built right.
       - name: "Refused: each wheel and sdist built wrong"
         run: python .github/release/check-dist.py --arms
 

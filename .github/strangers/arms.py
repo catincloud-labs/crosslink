@@ -27,7 +27,7 @@ seen to refuse. An arm that did not run, ran no test it should have, or
 skipped one is a failure, never a pass.
 
 First, `ARMS` is held equal to the directories beside this file other than
-`common/`, both ways: a directory with no arm would never run, and an arm with
+`common/` and Python's own `__pycache__`, both ways: a directory with no arm would never run, and an arm with
 no directory would have nothing to copy. Where they differ, no arm runs.
 
 Before any arm, two positive controls. The first: `--python` imports

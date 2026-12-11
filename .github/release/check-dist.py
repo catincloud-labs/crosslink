@@ -24,9 +24,11 @@ What it refuses, each named in the error it prints:
     does not vouch for
   - a wheel with no `conformance` extra that requires pytest, since the
     contract the package ships imports it
-  - a wheel without the package, its contract or its calibration, or with a
-    file outside the package and its own `.dist-info`
-  - an sdist with a file outside the package, `pyproject.toml`, `README.md`
+  - a wheel that does not hold exactly one METADATA, a wheel without the
+    package, its contract or its calibration, or one with a file outside the
+    package and its own `.dist-info`
+  - an sdist that does not hold exactly one top-level PKG-INFO, or one with
+    a file outside the package, `pyproject.toml`, `README.md`
     and `LICENSE`, the list `pyproject.toml` gives the sdist, beside the
     `PKG-INFO` and `.gitignore` the build backend adds
   - a wheel whose `<package>/__init__.py` says a `__version__` other than the
@@ -37,9 +39,12 @@ What it refuses, each named in the error it prints:
   - an sdist whose PKG-INFO disagrees with the wheel on name or version
 
 Each refusal is one cause in `CAUSES`, which holds the message it prints, and
-the judge_* functions build every message they print from that table. A
-cause is one fixed text: what varies within it is only what was read, a
-name, a count, a version or the file it was read from.
+`judge` and the judge_* functions build every message they print from that
+table. A cause is one fixed text: what varies within it is only a value, read
+or expected, such as a name, a count, a version or the file it was read from.
+A wheel with no single METADATA has no version, so the refusals judged
+against the version, the files' names and the sdist's names and version, are
+not judged for it; every other is.
 
 Exit codes: 0 admitted; 1 refused, with each cause printed; 64 usage.
 
@@ -189,7 +194,7 @@ def judge_wheel(wheel: Path, project: str, package: str) -> tuple[list[Refusal],
     return problems, version
 
 
-def judge_sdist(sdist: Path, project: str, package: str, version: str | None) -> list[Refusal]:
+def judge_sdist(sdist: Path, project: str, package: str, version: str | None, by_version: bool = True) -> list[Refusal]:
     with tarfile.open(sdist) as archive:
         names = archive.getnames()
         info = [name for name in names if name.count("/") == 1 and name.endswith("/PKG-INFO")]
@@ -204,10 +209,11 @@ def judge_sdist(sdist: Path, project: str, package: str, version: str | None) ->
     problems += [
         refused("outside-the-sdist", name=name)
         for name in names
-        if name != root and not name.startswith(listed[0]) and name not in listed[1:] and name not in (f"{root}/src", f"{root}/src/{package}")
+        if by_version and name != root and not name.startswith(listed[0]) and name not in listed[1:]
+        and name not in (f"{root}/src", f"{root}/src/{package}")
     ]
     problems += judge_metadata(headers, project, "PKG-INFO") + judge_description(whole, headers, "PKG-INFO")
-    if value_of(headers, "Name") != project or value_of(headers, "Version") != version:
+    if by_version and (value_of(headers, "Name") != project or value_of(headers, "Version") != version):
         problems.append(refused(
             "sdist-disagrees", name=value_of(headers, "Name"), version=value_of(headers, "Version"),
             project=project, wheel_version=version,
@@ -222,15 +228,16 @@ def judge(directory: Path, project: str, package: str) -> list[Refusal]:
     if len(wheels) != 1 or len(sdists) != 1 or len(files) != 2:
         return [refused("not-one-pair", directory=directory, files=files)]
     problems, version = judge_wheel(directory / wheels[0], project, package)
-    # Without one METADATA in the wheel there is no version to judge the names
-    # below against, so the judging stops at that one cause.
-    if any(problem.cause == "wheel-metadata-count" for problem in problems):
-        return problems
+    # Without one METADATA in the wheel there is no version, so what is judged
+    # against the version is not judged. A METADATA that carries no Version is
+    # still judged against it: no cause names a missing Version, and these are
+    # what refuse it.
+    by_version = not any(problem.cause == "wheel-metadata-count" for problem in problems)
     stem = project.replace("-", "_")
     want = sorted([f"{stem}-{version}-py3-none-any.whl", f"{stem}-{version}.tar.gz"])
-    if files != want:
+    if by_version and files != want:
         problems.append(refused("misnamed-files", files=files, want=want))
-    return problems + judge_sdist(directory / sdists[0], project, package, version)
+    return problems + judge_sdist(directory / sdists[0], project, package, version, by_version)
 
 
 # --- the arms ---------------------------------------------------------------
