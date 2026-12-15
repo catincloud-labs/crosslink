@@ -546,6 +546,7 @@ _COMMAND_DOCUMENTS = ("README.md", "SECURITY.md", "AGENTS.md")
 # flag of the two commands.
 _OTHER_TOOLS_FLAGS = {
     "--admin": "`gh pr merge`'s, in `AGENTS.md`'s merge rule",
+    "--force": "`git`'s, in `AGENTS.md`'s cleanup rule",
     "--jq": "`gh api`'s, in `AGENTS.md`'s merge rule",
     "--repo": "`gh`'s, in `AGENTS.md`'s workstation rules",
     "--self-test": "the mode a vendored check script runs its own cases in",
