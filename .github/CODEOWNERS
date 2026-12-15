@@ -1,6 +1,6 @@
 # Code owners for this repository.
 #
-# `@catincloudlabs` is a USER account, not the `catincloud-labs` organization
+# `@davehasacat` is a USER account, not the `catincloud-labs` organization
 # that owns this repository. CODEOWNERS resolves users and teams; an
 # organization name on its own is not a valid owner, and this organization has
 # no teams, so a `@catincloud-labs/<team>` entry would resolve to nothing
@@ -16,4 +16,4 @@
 # satisfy on their own pull request, since GitHub forbids approving your own.
 # A second person with write access, added here, is what makes it satisfiable.
 
-* @catincloudlabs
+* @davehasacat
