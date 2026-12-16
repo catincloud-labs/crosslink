@@ -11,6 +11,15 @@ from, with the date it was read and what it was read against. This lead is
 living; the entries below it are the record: read each as of when it was
 written.
 
+## `AGENTS.md`, *Merging, the cold review and the record*, its lead
+
+Read 2026-12-15 against `main` at `5b42365`, in the change that carries the
+owner's ruling of 2026-12-15 on what a session cleans up after its work. The
+subsection now holds that rule, which the lead's first sentence left out and
+its second called practice, so both were rewritten to name it. They read:
+
+> Rules for a session's own pull requests. The owner ruled the stop, who runs the merge and its method, the commit trailer, the default against closing, the cold review, when a pull request leaves draft, the issue-correction rule and a value's one home; the rest is practice sessions learned, mostly from corrected posts.
+
 ## `AGENTS.md`, *Registries*, its lead
 
 Read 2026-12-11 against `main` at `b1496c0`, in the change that builds #56's
