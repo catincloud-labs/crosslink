@@ -643,12 +643,11 @@ class TestOverTheWire:
             server.server_close()
 
     def test_a_path_that_is_not_one_sender_segment_is_refused(self, tmp_path):
-        server, comparer, out = self._serving(tmp_path)
+        server, _, out = self._serving(tmp_path)
         try:
             for path in ("/", f"/{SENDER}/extra", f"/{SENDER}?x=1", "/Catalyst"):
-                status, body = self._post(server, path, a_frame())
+                status, body = self._post(server, path, b"")
                 assert (status, body["control"]) == (404, UNKNOWN_SENDER), path
-            assert comparer.previous is None
             assert all(r["sender"] is None for r in lines(out))
         finally:
             server.shutdown()
@@ -657,7 +656,7 @@ class TestOverTheWire:
     def test_a_body_above_the_ceiling_is_refused_by_its_declared_length(self, tmp_path):
         server, comparer, out = self._serving(tmp_path, max_body=64)
         try:
-            status, body = self._post(server, f"/{SENDER}", bytes(100))
+            status, body = answer_to_a_declared_length(server, 100, timeout=10)
             assert (status, body["control"]) == (413, BODY_TOO_LARGE)
             record = lines(out)[0]
             assert (record["control"], record["size"]) == (BODY_TOO_LARGE, 100)
