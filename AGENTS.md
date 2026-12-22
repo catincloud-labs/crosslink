@@ -396,12 +396,17 @@ after the block.
     protocol does not; and the contract's one fixture is decorated by
     pytest, which the type checker reads this tree without.
   - **`power-of-ten.json` at the root declares what `src`'s own suite reads.**
-    Rule 3 lists `src`'s two reads of what another process sends: the
+    Rule 3 lists `src`'s reads of what another process sends: the
     comparer's receive, bounded at a whole frame at `ration`'s maximum and read
-    by `tests/test_serve.py::TestTheReceiveIsBounded`, and the producer's read
+    by `tests/test_serve.py::TestTheReceiveIsBounded`; the comparer's drain of
+    what a client still sends after a refusal decided from its request's head,
+    bounded in bytes and in time by `drain_bytes` and `drain_seconds` in
+    `src/crosslink/serve.py` and read by
+    `tests/test_serve.py::TestTheDrainIsBounded`; and the producer's read
     of the comparer's answer, bounded at `MAX_ANSWER_BYTES` and read by
-    `tests/test_produce.py::TestTheAnswerIsBounded`. Each names a violator that
-    refuses too late. `deliver.py`'s `git` calls work on a clone this process
+    `tests/test_produce.py::TestTheAnswerIsBounded`. Each names a violator: for
+    the receive and the answer, one that refuses too late, and for the drain,
+    one that reads until the client closes. `deliver.py`'s `git` calls work on a clone this process
     made, so they are not on the list. Rule 5 names
     `tests/test_load_time_checks.py`, whose `PLANTS` table holds one wrong fact
     per load-time check in `src`, and which walks `src` so a check added with a
