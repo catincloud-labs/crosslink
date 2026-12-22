@@ -802,18 +802,33 @@ def drained_by(
     handler: type[_Handler], comparer: Comparer, *, drain_bytes: int, drain_seconds: float
 ) -> tuple[ThreadingHTTPServer, threading.Event]:
     """A server with a 64-byte ceiling whose drain has these bounds, and an event set
-    once a request's handler has returned, which is when its thread is let go."""
+    once a request's handler has returned, which is when its thread is let go. A
+    handler that raised never sets it: a drain that ends in a traceback is a fault."""
 
     let_go = threading.Event()
 
     class Bounded(handler):
-        def finish(self) -> None:
-            super().finish()
-            let_go.set()
+        pass
 
     Bounded.drain_bytes = drain_bytes
     Bounded.drain_seconds = drain_seconds
-    return serving_with(Bounded, comparer, max_body=64), let_go
+    server = serving_with(Bounded, comparer, max_body=64)
+    # In the request's own thread the stdlib server calls the first only when
+    # the handler raised, and then the second, either way.
+    handle_error, shutdown_request = server.handle_error, server.shutdown_request
+    raised = threading.Event()
+
+    def note_the_error(request, client_address) -> None:
+        raised.set()
+        handle_error(request, client_address)
+
+    def note_the_end(request) -> None:
+        if not raised.is_set():
+            let_go.set()
+        shutdown_request(request)
+
+    server.handle_error, server.shutdown_request = note_the_error, note_the_end
+    return server, let_go
 
 
 def a_head(server: ThreadingHTTPServer, path: str, framing_line: str) -> bytes:
@@ -894,10 +909,11 @@ class TestTheDrainIsBounded:
 
     Measures: scripts/check_power_of_ten.py, rule 3
 
-    The violator is `DrainsWithoutABound`. Every client here keeps its
-    connection open, so only a bound can end the drain. In each case the bound
-    not under test is far off, and the wait for the thread is much longer than
-    the bound that is: a slow machine cannot turn one red.
+    The violator is `DrainsWithoutABound`. Every client here but the one that
+    closes keeps its connection open, so only a bound can end the drain. In
+    each case the bound not under test is far off, and the wait for the thread
+    is much longer than the bound that is, so a slow machine does not turn one
+    red.
     """
 
     WAIT = 10
@@ -941,6 +957,19 @@ class TestTheDrainIsBounded:
             tmp_path, _Handler, framing_line, sent,
             drain_bytes=drain_bytes, drain_seconds=drain_seconds, wait=self.WAIT,
         )
+
+    def test_the_drain_ends_when_the_client_closes(self, tmp_path):
+        server, let_go = drained_by(
+            _Handler, a_comparer(tmp_path)[0], drain_bytes=MAX_BODY_BYTES, drain_seconds=30
+        )
+        try:
+            with socket.create_connection(server.server_address, timeout=10) as client:
+                client.sendall(a_head(server, f"/{SENDER}", "Content-Length: 5000\r\n"))
+                client.shutdown(socket.SHUT_WR)
+                assert let_go.wait(self.WAIT)
+        finally:
+            server.shutdown()
+            server.server_close()
 
     def test_a_client_that_trickles_is_let_go_at_the_same_deadline(self, tmp_path):
         """A wait per read would start again at each byte, and never end."""
