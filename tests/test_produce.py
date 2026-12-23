@@ -737,19 +737,3 @@ class TestAnAnswerCutOffInItsBody:
 
     def test_chunks_that_end_early_in_a_success_are_the_failure_alone(self, cut_off):
         assert cut_off(200, ONE_CHUNK_AND_NO_LAST, CLOSES) == "IncompleteRead: IncompleteRead(14 bytes read)"
-
-
-class TestEdgeCasesOfACutOffAnswer:
-    """Run and recorded on the branch, and not merged (#91)."""
-
-    def test_a_run_whose_refusal_is_cut_off_ends_unreachable(self, monkeypatch, cut_off):
-        monkeypatch.setattr(
-            "crosslink.produce.post", lambda url, frame: cut_off(404, PART_OF_A_LENGTH, RESETS)
-        )
-        code, line, _ = run(argv_for("http://127.0.0.1:1/x"), MemoryStore())
-        assert (code, line["event"]) == (1, EVENT_UNREACHABLE)
-        assert line["detail"].startswith("an answer with status 404 could not be read whole: ")
-
-    @pytest.mark.parametrize("status", [200, 404])
-    def test_a_body_short_of_its_length_is_an_answer(self, status, cut_off):
-        assert cut_off(status, PART_OF_A_LENGTH, CLOSES) == (status, "x" * 14)
