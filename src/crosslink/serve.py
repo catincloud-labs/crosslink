@@ -623,6 +623,7 @@ class _Handler(BaseHTTPRequestHandler):
     ) -> None:
         """Log and answer a refusal decided from the head, then drain the body behind it."""
         self._answer(self.comparer.decline(sender, status, control, reason, size))
+        self._drain()
 
     def _announced(self) -> int:
         """The most bytes of body to drain, by what the head says follows it; 0 for no body."""
