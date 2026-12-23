@@ -27,6 +27,7 @@ import json
 import os
 import re
 import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -842,11 +843,12 @@ class TestARefusalDecidedFromTheHeadOutlivesItsBody:
 
     The client reads the answer to its end, and only then sends a body larger
     than the kernel's buffers at both ends hold. So nothing here is a race: the
-    end of the answer is the server's half-close, and the body's last byte can
+    end of the answer is the server's half-close, and the body's last piece can
     be sent only if the server is still reading. Without the drain the server
-    has closed and the send is reset, on Linux as on Windows. That Windows also
-    discards an answer not yet read is why the drain is there, and no Linux run
-    can show it.
+    has closed and a send is reset, on Linux as on Windows. The body goes in
+    pieces because Windows takes a single send of any size at once. That Windows
+    also discards an answer not yet read is why the drain is there, and no Linux
+    run can show it.
     """
 
     @pytest.mark.parametrize(
@@ -880,7 +882,8 @@ class TestARefusalDecidedFromTheHeadOutlivesItsBody:
                 received = b""
                 while chunk := client.recv(65536):
                     received += chunk
-                client.sendall(bytes(MAX_BODY_BYTES))
+                for start in range(0, MAX_BODY_BYTES, 16384):
+                    client.sendall(bytes(min(16384, MAX_BODY_BYTES - start)))
             head, _, body = received.partition(b"\r\n\r\n")
             assert (int(head.split()[1]), json.loads(body)["control"]) == (status, control)
             assert [record["control"] for record in lines(out)] == [control]
@@ -909,8 +912,8 @@ class TestTheDrainIsBounded:
 
     Measures: scripts/check_power_of_ten.py, rule 3
 
-    The violator is `DrainsWithoutABound`. Every client here but the one that
-    closes keeps its connection open, so only a bound can end the drain. In
+    The violator is `DrainsWithoutABound`. Every client here but the two that
+    leave keeps its connection open, so only a bound can end the drain. In
     each case the bound not under test is far off, and the wait for the thread
     is much longer than the bound that is, so a slow machine does not turn one
     red.
@@ -958,14 +961,28 @@ class TestTheDrainIsBounded:
             drain_bytes=drain_bytes, drain_seconds=drain_seconds, wait=self.WAIT,
         )
 
-    def test_the_drain_ends_when_the_client_closes(self, tmp_path):
+    @pytest.mark.parametrize("resets", [False, True], ids=["closes", "resets"])
+    def test_the_drain_ends_when_the_client_leaves(self, tmp_path, resets):
+        """Neither way of leaving is a fault of the comparer's. The client
+        leaves once it has read the answer to its end, so the server is in its
+        drain by then and has nothing left to write."""
+
         server, let_go = drained_by(
             _Handler, a_comparer(tmp_path)[0], drain_bytes=MAX_BODY_BYTES, drain_seconds=30
         )
         try:
             with socket.create_connection(server.server_address, timeout=10) as client:
                 client.sendall(a_head(server, f"/{SENDER}", "Content-Length: 5000\r\n"))
-                client.shutdown(socket.SHUT_WR)
+                while client.recv(65536):
+                    pass
+                if resets:
+                    # A close with a linger of zero is a reset. The two fields
+                    # are shorts on Windows and ints elsewhere.
+                    linger = struct.pack("hh" if sys.platform == "win32" else "ii", 1, 0)
+                    client.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, linger)
+                    client.close()
+                else:
+                    client.shutdown(socket.SHUT_WR)
                 assert let_go.wait(self.WAIT)
         finally:
             server.shutdown()
@@ -983,7 +1000,8 @@ class TestTheDrainIsBounded:
                 give_up = time.monotonic() + self.WAIT
                 while not let_go.wait(0.02) and time.monotonic() < give_up:
                     client.sendall(b"x")
-            assert let_go.is_set()
+                # Asked while the client is still there: its close ends a drain too.
+                assert let_go.is_set()
         finally:
             server.shutdown()
             server.server_close()

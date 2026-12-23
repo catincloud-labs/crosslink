@@ -636,8 +636,9 @@ class _Handler(BaseHTTPRequestHandler):
         """Half-close, then read and throw away what the client still sends, within both bounds."""
         left = self._announced()
         deadline = time.monotonic() + self.drain_seconds
-        # An `OSError` here is the client's reset or the deadline met by a read
-        # that got nothing. The answer is already sent, so either ends the drain.
+        # An `OSError` here is the client's reset, or the deadline met by a read
+        # that got nothing. The answer is already sent, so either ends the drain,
+        # and neither is a fault for the stdlib server to print a traceback of.
         with suppress(OSError):
             self.connection.shutdown(socket.SHUT_WR)
             while left > 0 and (wait := deadline - time.monotonic()) > 0:
