@@ -27,9 +27,11 @@ import json
 import os
 import re
 import socket
+import struct
 import subprocess
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
@@ -795,6 +797,220 @@ class TestTheReceiveIsBounded:
         finally:
             server.shutdown()
             server.server_close()
+
+
+def drained_by(
+    handler: type[_Handler], comparer: Comparer, *, drain_bytes: int, drain_seconds: float
+) -> tuple[ThreadingHTTPServer, threading.Event]:
+    """A server with a 64-byte ceiling whose drain has these bounds, and an event set
+    once a request's handler has returned, which is when its thread is let go. A
+    handler that raised never sets it: a drain that ends in a traceback is a fault."""
+
+    let_go = threading.Event()
+
+    class Bounded(handler):
+        pass
+
+    Bounded.drain_bytes = drain_bytes
+    Bounded.drain_seconds = drain_seconds
+    server = serving_with(Bounded, comparer, max_body=64)
+    # In the request's own thread the stdlib server calls the first only when
+    # the handler raised, and then the second, either way.
+    handle_error, shutdown_request = server.handle_error, server.shutdown_request
+    raised = threading.Event()
+
+    def note_the_error(request, client_address) -> None:
+        raised.set()
+        handle_error(request, client_address)
+
+    def note_the_end(request) -> None:
+        if not raised.is_set():
+            let_go.set()
+        shutdown_request(request)
+
+    server.handle_error, server.shutdown_request = note_the_error, note_the_end
+    return server, let_go
+
+
+def a_head(server: ThreadingHTTPServer, path: str, framing_line: str) -> bytes:
+    return (
+        f"POST {path} HTTP/1.1\r\nHost: {server.server_address[0]}\r\n{framing_line}Connection: close\r\n\r\n"
+    ).encode("ascii")
+
+
+class TestARefusalDecidedFromTheHeadOutlivesItsBody:
+    """The answer to a refusal decided before the body, with the body sent after it.
+
+    The client reads the answer to its end, and only then sends a body larger
+    than the kernel's buffers at both ends hold. So nothing here is a race: the
+    end of the answer is the server's half-close, and the body's last piece can
+    be sent only if the server is still reading. Without the drain the server
+    has closed and a send is reset, on Linux as on Windows. The body goes in
+    pieces because Windows takes a single send of any size at once. That Windows
+    also discards an answer not yet read is why the drain is there, and no Linux
+    run can show it.
+    """
+
+    @pytest.mark.parametrize(
+        ("path", "framing_line", "status", "control"),
+        [
+            pytest.param(
+                f"/{SENDER}/extra", f"Content-Length: {MAX_BODY_BYTES}\r\n", 404, UNKNOWN_SENDER, id="path"
+            ),
+            pytest.param(
+                f"/{SENDER}", f"Content-Length: {MAX_BODY_BYTES}\r\n", 413, BODY_TOO_LARGE, id="too-large"
+            ),
+            pytest.param(
+                f"/{SENDER}", "Content-Length: not-a-number\r\n", 411, LENGTH_REQUIRED, id="unreadable-length"
+            ),
+            pytest.param(
+                f"/{SENDER}", "Transfer-Encoding: chunked\r\n", 411, LENGTH_REQUIRED, id="no-length-but-a-body"
+            ),
+        ],
+    )
+    def test_the_answer_comes_first_and_the_body_after_it_is_read(
+        self, tmp_path, path, framing_line, status, control
+    ):
+        comparer, out = a_comparer(tmp_path)
+        server, _ = drained_by(_Handler, comparer, drain_bytes=MAX_BODY_BYTES, drain_seconds=30)
+        try:
+            with socket.socket() as client:
+                client.settimeout(10)
+                client.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 16384)
+                client.connect(server.server_address)
+                client.sendall(a_head(server, path, framing_line))
+                received = b""
+                while chunk := client.recv(65536):
+                    received += chunk
+                for start in range(0, MAX_BODY_BYTES, 16384):
+                    client.sendall(bytes(min(16384, MAX_BODY_BYTES - start)))
+            head, _, body = received.partition(b"\r\n\r\n")
+            assert (int(head.split()[1]), json.loads(body)["control"]) == (status, control)
+            assert [record["control"] for record in lines(out)] == [control]
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
+class DrainsWithoutABound(_Handler):
+    """A receiver that breaks the rule the class below reads: after its refusal
+    it reads until the client closes, so the client decides how much it reads
+    and how long its thread is held."""
+
+    def _drain(self) -> None:
+        self.connection.shutdown(socket.SHUT_WR)
+        while self.rfile.read1(65536):
+            pass
+
+
+class TestTheDrainIsBounded:
+    """What the comparer reads after a refusal decided from the head states a
+    maximum in bytes and one in time, and its thread is let go at either.
+
+    This class is the coding standard's rule 3 reader for the comparer's
+    drain, declared in `power-of-ten.json`:
+
+    Measures: scripts/check_power_of_ten.py, rule 3
+
+    The violator is `DrainsWithoutABound`. Every client here but the two that
+    leave keeps its connection open, so only a bound can end the drain. In
+    each case the bound not under test is far off, and the wait for the thread
+    is much longer than the bound that is, so a slow machine does not turn one
+    red.
+    """
+
+    WAIT = 10
+
+    def _let_go(self, tmp_path, handler, framing_line, sent, *, drain_bytes, drain_seconds, wait) -> bool:
+        """Is the thread let go within ``wait`` of a refusal whose client sends ``sent`` and stays?"""
+
+        server, let_go = drained_by(
+            handler, a_comparer(tmp_path)[0], drain_bytes=drain_bytes, drain_seconds=drain_seconds
+        )
+        try:
+            with socket.create_connection(server.server_address, timeout=10) as client:
+                client.sendall(a_head(server, f"/{SENDER}", framing_line) + sent)
+                return let_go.wait(wait)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_the_shipped_bounds_are_one_frame_and_less_than_a_silent_client_holds(self, tmp_path):
+        server = make_server(("127.0.0.1", 0), a_comparer(tmp_path)[0])
+        try:
+            shell = server.RequestHandlerClass
+            assert shell.drain_bytes == MAX_BODY_BYTES
+            assert 0 < shell.drain_seconds < shell.timeout
+        finally:
+            server.server_close()
+
+    @pytest.mark.parametrize(
+        ("framing_line", "sent", "drain_bytes", "drain_seconds"),
+        [
+            pytest.param("Content-Length: 5000\r\n", bytes(1000), 1000, 30, id="at-its-bytes"),
+            pytest.param("Content-Length: 1000\r\n", bytes(1000), 5000, 30, id="at-the-declared-length"),
+            pytest.param("", b"", 5000, 30, id="at-once-with-no-body-announced"),
+            pytest.param("Content-Length: 5000\r\n", b"", 5000, 0.2, id="at-its-time-with-nothing-sent"),
+        ],
+    )
+    def test_the_drain_ends_with_the_client_still_there(
+        self, tmp_path, framing_line, sent, drain_bytes, drain_seconds
+    ):
+        assert self._let_go(
+            tmp_path, _Handler, framing_line, sent,
+            drain_bytes=drain_bytes, drain_seconds=drain_seconds, wait=self.WAIT,
+        )
+
+    @pytest.mark.parametrize("resets", [False, True], ids=["closes", "resets"])
+    def test_the_drain_ends_when_the_client_leaves(self, tmp_path, resets):
+        """Neither way of leaving is a fault of the comparer's. The client
+        leaves once it has read the answer to its end, so the server is in its
+        drain by then and has nothing left to write."""
+
+        server, let_go = drained_by(
+            _Handler, a_comparer(tmp_path)[0], drain_bytes=MAX_BODY_BYTES, drain_seconds=30
+        )
+        try:
+            with socket.create_connection(server.server_address, timeout=10) as client:
+                client.sendall(a_head(server, f"/{SENDER}", "Content-Length: 5000\r\n"))
+                while client.recv(65536):
+                    pass
+                if resets:
+                    # A close with a linger of zero is a reset. The two fields
+                    # are shorts on Windows and ints elsewhere.
+                    linger = struct.pack("hh" if sys.platform == "win32" else "ii", 1, 0)
+                    client.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, linger)
+                    client.close()
+                else:
+                    client.shutdown(socket.SHUT_WR)
+                assert let_go.wait(self.WAIT)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_a_client_that_trickles_is_let_go_at_the_same_deadline(self, tmp_path):
+        """A wait per read would start again at each byte, and never end."""
+
+        server, let_go = drained_by(
+            _Handler, a_comparer(tmp_path)[0], drain_bytes=MAX_BODY_BYTES, drain_seconds=0.5
+        )
+        try:
+            with socket.create_connection(server.server_address, timeout=10) as client:
+                client.sendall(a_head(server, f"/{SENDER}", f"Content-Length: {MAX_BODY_BYTES}\r\n"))
+                give_up = time.monotonic() + self.WAIT
+                while not let_go.wait(0.02) and time.monotonic() < give_up:
+                    client.sendall(b"x")
+                # Asked while the client is still there: its close ends a drain too.
+                assert let_go.is_set()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_a_receiver_that_drains_without_a_bound_is_refused_by_this_reading(self, tmp_path):
+        assert not self._let_go(
+            tmp_path, DrainsWithoutABound, "Content-Length: 5000\r\n", bytes(1000),
+            drain_bytes=1000, drain_seconds=0.2, wait=2,
+        )
 
 
 class TestMain:

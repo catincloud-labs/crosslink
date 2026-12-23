@@ -267,9 +267,15 @@ JSON line to stdout, with `layer` and `control` as separate fields, so
 `unknown-payload-kind`, a control name used by all three layers, still
 reads apart. When writing the ledger or
 the baseline fails, the request raises, and is neither answered nor logged. Three
-refusals come before a body is read and are the process's own:
-`unknown-sender`, for a path that names no sender it was started with,
-`length-required` and `body-too-large`.
+refusals are decided from the request's head, before a byte of the body is
+read, and are the process's own: `unknown-sender`, for a path that is not one
+segment, `length-required` and `body-too-large`. After one of them the process
+half-closes the connection and reads and throws away what the client still
+sends, bounded in bytes and in time, before it closes: a body that reached a
+closed socket would draw a reset, and on Windows the reset costs the client the
+answer. `unknown-sender` also answers a path that is one segment and names no
+sender the process was started with, and that one comes after the body is read
+and before its frame is decoded.
 
 The standing objective is the envelope last **accepted**, stored as received
 at `--baseline` before its verdict goes out; after a restart, the first

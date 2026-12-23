@@ -11,6 +11,28 @@ from, with the date it was read and what it was read against. This lead is
 living; the entries below it are the record: read each as of when it was
 written.
 
+## `AGENTS.md`, *Repo conventions*, the coding standard bullet, again
+
+Read 2026-12-22 against `main` at `e678206`, in the change that has the
+comparer drain a refused request's unread body before it closes (part of #70).
+The drain is one more read of what another process sends, so *two* was false,
+and its violator does not refuse too late, so *each* was. The sentences were
+rewritten to name the three reads and what each violator does. They read:
+
+> Rule 3 lists `src`'s two reads of what another process sends: the comparer's receive, bounded at a whole frame at `ration`'s maximum and read by `tests/test_serve.py::TestTheReceiveIsBounded`, and the producer's read of the comparer's answer, bounded at `MAX_ANSWER_BYTES` and read by `tests/test_produce.py::TestTheAnswerIsBounded`. Each names a violator that refuses too late.
+
+## `docs/design/write-path.md`, *The comparer as a process*, again
+
+Read 2026-12-22 against `src/crosslink/serve.py` at `e678206`, in the same
+change (part of #70). A path that is one segment and names no configured sender
+is refused by `Comparer.receive`, which is handed the body already read. The
+refusal that comes before the body is the one for a path that is not one
+segment, so the sentence named the wrong condition. It was rewritten to tell
+the two apart, and a sentence after it says what the process does with the body
+it left unread. It read:
+
+> Three refusals come before a body is read and are the process's own: `unknown-sender`, for a path that names no sender it was started with, `length-required` and `body-too-large`.
+
 ## `AGENTS.md`, *Merging, the cold review and the record*, its lead
 
 Read 2026-12-15 against `main` at `5b42365`, in the change that carries the

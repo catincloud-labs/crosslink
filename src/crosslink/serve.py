@@ -20,7 +20,7 @@ layer's refusal is its own:
    answers 400, and the body is never parsed. The ledger is per sender, named
    by the single segment of the ``POST`` path, and the caller chooses the
    senders: a segment naming no configured sender is refused as
-   ``unknown-sender`` without reading the frame, so a stranger cannot
+   ``unknown-sender`` without decoding the frame, so a stranger cannot
    allocate ledgers by inventing names.
 2. **The envelope** (:mod:`crosslink.wire`; ADR-0004): the frame's body,
    decoded only once the frame passed. ``malformed-envelope``,
@@ -46,6 +46,34 @@ kind) each leave the ledger moved, and the sender's next frame is the
 following count. A refusal at the frame layer, or one decided before the
 frame is read, leaves the ledger exactly as it was. No refusal touches the
 baseline.
+
+## A refusal decided from the head, and the body behind it
+
+Three refusals are decided from the request's head alone: ``unknown-sender``
+for a path that is not one segment, ``length-required``, and
+``body-too-large``. Each is logged and answered before a byte of the body is
+read. The client may still be sending that body, and a body that reaches a
+closed socket draws a reset, on which Windows discards the answer the client
+had received and not yet read. So after one of these the shell half-closes the
+connection, reads what the client still sends, throws it away, and only then
+closes: the remedy RFC 9112, section 9.6, gives. The stdlib server half-closes
+too, but closes in the same breath, with no read between.
+
+The drain ends at the first of four things: the client closes; the declared
+length has been read; ``_Handler.drain_bytes`` have been read;
+``_Handler.drain_seconds`` have passed since the answer. The last is one
+deadline over the whole drain and not a wait per read, so a client that
+trickles bytes holds its thread no longer than one that sends none. A head that
+announces no body is not waited for. One that announces a body of no readable
+length, by a ``Content-Length`` that is not a number or by any
+``Transfer-Encoding``, is drained within the same two bounds. A client still
+sending when a bound is reached can lose its answer, as any client could with
+no drain.
+
+The three are this module's own. The stdlib handler makes refusals of its own
+from a head, for a method other than ``POST`` or a request it cannot parse;
+those are neither logged nor followed by a drain, and a client whose body
+arrives after one can lose the answer.
 
 ## The baseline is bytes, and it is on disk
 
@@ -135,10 +163,13 @@ import argparse
 import json
 import os
 import re
+import socket
 import sys
 import tempfile
 import threading
+import time
 from collections.abc import Callable, Iterable, Mapping
+from contextlib import suppress
 from dataclasses import asdict, dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -179,8 +210,9 @@ LAYER_ENVELOPE = "envelope"
 LAYER_COMPARER = "comparer"
 
 # The controls this module adds to the closed sets it composes. All three are
-# the comparer's own: neither the frame nor the envelope is consulted for them,
-# and each is decided before a byte of the body is read.
+# the comparer's own: neither the frame nor the envelope is consulted for them.
+# Each is decided before a byte of the body is read, but for `unknown-sender`
+# on a path that is one segment and names no configured sender.
 UNKNOWN_SENDER = "unknown-sender"
 LENGTH_REQUIRED = "length-required"
 BODY_TOO_LARGE = "body-too-large"
@@ -214,6 +246,10 @@ DEFAULT_BIND = "127.0.0.1:8100"
 _SENDER = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 _PATH = re.compile(r"/([a-z0-9][a-z0-9-]{0,62})")
 _DIGITS = re.compile(r"[0-9]{1,18}")
+
+# The most one read of the drain asks for, so what it throws away is never
+# held whole.
+_DRAIN_CHUNK = 65536
 
 # The ledger file is the baseline's file name with this appended, in the
 # baseline's directory, so one directory holds the comparer's whole state.
@@ -558,29 +594,62 @@ class _Handler(BaseHTTPRequestHandler):
     # stall on the connection is then given up at both ends after one wait.
     # `tests/test_copies.py` holds the two equal (#56, ruling 8.2).
     timeout = 30
+    # What bounds the drain after a refusal decided from the head (the module
+    # docstring says when it ends). In bytes, the largest body a producer can
+    # send: its frame is whole within the ceiling, so this bound never costs a
+    # producer its answer. In seconds, far under `timeout`, for which a client
+    # that connects and sends nothing holds a thread already.
+    drain_bytes: int = MAX_BODY_BYTES
+    drain_seconds = 2.0
 
     def do_POST(self) -> None:
         match = _PATH.fullmatch(self.path)
         if match is None:
-            self._answer(self.comparer.decline(
-                None, 404, UNKNOWN_SENDER, "the path is not /<sender>", 0
-            ))
+            self._decline(None, 404, UNKNOWN_SENDER, "the path is not /<sender>", 0)
             return
         sender = match.group(1)
         declared = self.headers.get("Content-Length")
         if declared is None or _DIGITS.fullmatch(declared) is None:
-            self._answer(self.comparer.decline(
+            self._decline(
                 sender, 411, LENGTH_REQUIRED, "Content-Length is missing or not a number", 0
-            ))
+            )
             return
         length = int(declared)
         if length > self.max_body:
-            self._answer(self.comparer.decline(
+            self._decline(
                 sender, 413, BODY_TOO_LARGE,
                 f"Content-Length {length} is above the ceiling of {self.max_body}", length,
-            ))
+            )
             return
         self._answer(self.comparer.receive(sender, self.rfile.read(length)))
+
+    def _decline(
+        self, sender: str | None, status: int, control: str, reason: str, size: int
+    ) -> None:
+        """Log and answer a refusal decided from the head, then drain the body behind it."""
+        self._answer(self.comparer.decline(sender, status, control, reason, size))
+        self._drain()
+
+    def _announced(self) -> int:
+        """The most bytes of body to drain, by what the head says follows it; 0 for no body."""
+        declared = self.headers.get("Content-Length", "0")
+        if "Transfer-Encoding" in self.headers or _DIGITS.fullmatch(declared) is None:
+            return self.drain_bytes
+        return min(int(declared), self.drain_bytes)
+
+    def _drain(self) -> None:
+        """Half-close, then read and throw away what the client still sends, within both bounds."""
+        left = self._announced()
+        deadline = time.monotonic() + self.drain_seconds
+        # An `OSError` here is the client's reset, or the deadline met by a read
+        # that got nothing. The answer is already sent, so either ends the drain,
+        # and neither is a fault for the stdlib server to print a traceback of.
+        with suppress(OSError):
+            self.connection.shutdown(socket.SHUT_WR)
+            while left > 0 and (wait := deadline - time.monotonic()) > 0:
+                self.connection.settimeout(wait)
+                thrown_away = len(self.rfile.read1(min(left, _DRAIN_CHUNK)))
+                left = left - thrown_away if thrown_away else 0
 
     def _answer(self, outcome: Outcome) -> None:
         body = json.dumps(outcome.response, sort_keys=True).encode("utf-8")
