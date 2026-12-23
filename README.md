@@ -388,7 +388,7 @@ those constants both ways.
 | producer | `"event": "reduced"` | `produce.EVENT_REDUCED` | a dry run: the graph was reduced, and nothing was published or posted |
 | producer | `"event": "superseded"` | `produce.EVENT_SUPERSEDED` | the store refused the publication, so nothing was framed or posted |
 | producer | `"event": "answered"` | `produce.EVENT_ANSWERED` | the comparer answered, and the line carries its status and its answer |
-| producer | `"event": "unreachable"` | `produce.EVENT_UNREACHABLE` | nothing answered in HTTP, or the answer ran past the most the producer reads |
+| producer | `"event": "unreachable"` | `produce.EVENT_UNREACHABLE` | nothing answered in HTTP, reading the answer failed part way, or the answer ran past the most the producer reads |
 
 A refusal at the frame layer carries one of the frame's own controls, which
 `ration.frame` states, as does the comparer's refusal of a frame whose kind
