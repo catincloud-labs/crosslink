@@ -70,6 +70,11 @@ length, by a ``Content-Length`` that is not a number or by any
 sending when a bound is reached can lose its answer, as any client could with
 no drain.
 
+The three are this module's own. The stdlib handler makes refusals of its own
+from a head, for a method other than ``POST`` or a request it cannot parse;
+those are neither logged nor followed by a drain, and a client whose body
+arrives after one can lose the answer.
+
 ## The baseline is bytes, and it is on disk
 
 What the comparer holds as its standing objective is the envelope it last
