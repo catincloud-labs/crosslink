@@ -67,7 +67,9 @@ whether the comparer took the frame: ``reduced`` for
 not a producer failure); ``superseded`` and ``unreachable`` (exit 1). An
 answer longer than ``MAX_ANSWER_BYTES`` ends the run ``unreachable`` too, with
 a ``detail`` that names the maximum and the status: the comparer was reached,
-and what it sent is refused before the rest of it is read. The line
+and what it sent is refused before the rest of it is read. So does an answer
+whose body fails while it is read, such as one a reset cuts off, and a
+refusal's ``detail`` then names its status. The line
 carries counts, layer names and digests, never a model name: the comparer's
 lines keep the body out, and so do these. A reduction that raises -- an
 import that fails, two assets reducing to one name -- raises here too, as a
@@ -290,15 +292,48 @@ def _bounded_answer(status: int, answer: _Answer) -> tuple[int, object] | str:
     return status, _answer_body(raw)
 
 
+def _failure(error: OSError | http.client.HTTPException) -> str:
+    """What a failed request, or a failed read of its answer, says of itself, on one line."""
+
+    if isinstance(error, OSError):
+        return " ".join(str(error).split())
+    # Not an OSError. Its text can be the first thing the listener sent,
+    # whatever that was, so it is bounded.
+    return " ".join(f"{type(error).__name__}: {error}".split())[:_DETAIL_LIMIT]
+
+
+def _refusal(error: urllib.error.HTTPError) -> tuple[int, object] | str:
+    """A refusal's ``(status, answer)``, or why its body could not be read.
+
+    A function of its own because ``post`` reads a refusal inside an
+    ``except`` clause, and the clauses beside that one do not catch what is
+    raised there. The string names the status: it has arrived, and with the
+    body lost it is all that says which refusal this was.
+    """
+
+    try:
+        return _bounded_answer(error.code, error)
+    except (OSError, http.client.HTTPException) as failed:
+        return f"an answer with status {error.code} could not be read whole: {_failure(failed)}"
+
+
 def post(url: str, body: bytes, timeout: float = POST_TIMEOUT_SECONDS) -> tuple[int, object] | str:
     """``POST`` one frame: ``(status, answer)``, or why nothing readable answered.
 
     Any HTTP status is an answer, a refusal included -- the comparer said
-    something, and the line says what. The string is a request that got no
-    HTTP response at all (refused connection, timeout, a name that does not
-    resolve, or a listener that answered in something other than HTTP, which
-    is what a wrong port looks like), or an answer, of any status, longer than
-    ``MAX_ANSWER_BYTES``, which is refused before the rest of it is read.
+    something, and the line says what. The string is one of three things:
+
+    - a request that got no HTTP response at all: a refused connection, a
+      timeout, a name that does not resolve, or a listener that answered in
+      something other than HTTP, which is what a wrong port looks like;
+    - an answer, of any status, longer than ``MAX_ANSWER_BYTES``, which is
+      refused before the rest of it is read;
+    - an answer, of any status, cut off in its body: a reset, a silence longer
+      than ``timeout``, or a chunked body that ends early. A refusal's string
+      names the status that arrived; a success's is the failure alone.
+
+    A body that closes short of its ``Content-Length`` is not among them.
+    The read raises nothing for it, so what arrived is the answer.
     """
 
     request = urllib.request.Request(
@@ -311,13 +346,9 @@ def post(url: str, body: bytes, timeout: float = POST_TIMEOUT_SECONDS) -> tuple[
         with urllib.request.urlopen(request, timeout=timeout) as response:
             return _bounded_answer(response.status, response)
     except urllib.error.HTTPError as error:
-        return _bounded_answer(error.code, error)
-    except OSError as error:
-        return " ".join(str(error).split())
-    except http.client.HTTPException as error:
-        # Not an OSError, so the clause above misses it. Its text is the first
-        # thing the listener sent, whatever that was, so it is bounded.
-        return " ".join(f"{type(error).__name__}: {error}".split())[:_DETAIL_LIMIT]
+        return _refusal(error)
+    except (OSError, http.client.HTTPException) as error:
+        return _failure(error)
 
 
 def _open_store(dsn: str) -> Any:
