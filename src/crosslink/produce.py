@@ -67,10 +67,10 @@ whether the comparer took the frame: ``reduced`` for
 not a producer failure); ``superseded`` and ``unreachable`` (exit 1). An
 answer longer than ``MAX_ANSWER_BYTES`` ends the run ``unreachable`` too, with
 a ``detail`` that names the maximum and the status: the comparer was reached,
-and what it sent is refused before the rest of it is read. So does an answer
-whose body fails while it is read, such as one a reset cuts off, and a
-refusal's ``detail`` then names its status. The line
-carries counts, layer names and digests, never a model name: the comparer's
+and what it sent is refused before the rest of it is read. An answer whose
+body fails while it is read, such as one a reset cuts off, ends the run
+``unreachable`` as well, and a refusal's ``detail`` then names its status. The
+line carries counts, layer names and digests, never a model name: the comparer's
 lines keep the body out, and so do these. A reduction that raises -- an
 import that fails, two assets reducing to one name -- raises here too, as a
 traceback and no line: the graph is this process's own input, and the encode

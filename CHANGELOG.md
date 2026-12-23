@@ -14,10 +14,10 @@ written.
 ## `README.md`, *What the comparer and the producer write*
 
 Read 2026-12-23 against `src/crosslink/produce.py` at `67834b9`, in the change
-that has the producer log a refusal whose body is cut off (part of #91). The
-producer's `unreachable` row left out an answer cut off in its body, which a
-success already ended on and a refusal now does. The row was rewritten to name
-it. It read:
+that has the producer log a refusal whose body it fails to read (part of #91).
+The producer's `unreachable` row left out an answer whose reading fails part
+way, which a success already ended on and a refusal now does. The row was
+rewritten to name it. It read:
 
 > | producer | `"event": "unreachable"` | `produce.EVENT_UNREACHABLE` | nothing answered in HTTP, or the answer ran past the most the producer reads |
 
@@ -25,7 +25,7 @@ it. It read:
 
 Read 2026-12-23 against `src/crosslink/produce.py` at `67834b9`, in the same
 change (part of #91), and for the same reason. The diagram's last message was
-rewritten to name an answer that was cut off. It read:
+rewritten to name an answer whose reading fails part way. It read:
 
 > C-->>P: status + answer - line `answered` (or `unreachable` if nothing answered in HTTP, or the answer ran past MAX_ANSWER_BYTES)
 
