@@ -11,7 +11,8 @@ states: the tree's carve is applied, the three declaration directories are
 read by stem, a dry run opens nothing even where a store is configured, a
 refused publication frames nothing and a store that is gone raises, a
 comparer that answers anything is an answer and a listener that answers
-nothing, or not in HTTP, is `unreachable`, and the request names no software.
+nothing, or not in HTTP, is `unreachable`, an answer cut off in its body is a
+string and not an exception, and the request names no software.
 
 The graph is this module's own attributes, loaded by `--load test_produce:...`
 exactly as a deployment loads the tree it reduces, so the import path the
@@ -25,6 +26,8 @@ from __future__ import annotations
 import io
 import json
 import socket
+import struct
+import sys
 import threading
 import urllib.error
 import urllib.request
@@ -633,3 +636,120 @@ class TestTheAnswerIsBounded:
             server.server_close()
         assert (code, line["event"]) == (1, EVENT_UNREACHABLE)
         assert str(MAX_ANSWER_BYTES) in line["detail"]
+
+
+# How the listener below ends an answer it has sent part of.
+RESETS, CLOSES, GOES_SILENT = "resets", "closes", "goes silent"
+
+# The rest of an answer after its status line, 14 bytes into its body.
+PART_OF_A_LENGTH = b"Content-Length: 1000\r\n\r\n" + b"x" * 14
+ONE_CHUNK_AND_NO_LAST = b"Transfer-Encoding: chunked\r\n\r\ne\r\n" + b"x" * 14 + b"\r\n"
+
+
+@pytest.fixture
+def cut_off(monkeypatch):
+    """``post`` answered with a whole head and part of a body, and then cut off.
+
+    The listener ends the answer only once ``urlopen`` has the head. On
+    Linux what arrived before a reset stays readable, so the listener's own
+    order would do. Windows throws it away, and a head lost that way fails
+    inside ``urlopen``, where `post` always caught it: the wait keeps the
+    failure in the body on both, whichever side is faster.
+    """
+
+    head_read, posted = threading.Event(), threading.Event()
+    opened = urllib.request.urlopen
+
+    def urlopen(request, timeout):
+        try:
+            return opened(request, timeout=timeout)
+        finally:
+            head_read.set()
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    listener = socket.create_server(("127.0.0.1", 0))
+    listener.settimeout(10)
+
+    def answer(status: int, rest: bytes, ending: str) -> None:
+        conn, _ = listener.accept()
+        with conn:
+            conn.settimeout(10)
+            received = b""
+            while not received.endswith(b"frame"):
+                chunk = conn.recv(65536)
+                if not chunk:
+                    return
+                received += chunk
+            conn.sendall(b"HTTP/1.1 %d Status\r\n" % status + rest)
+            head_read.wait(10)
+            if ending == GOES_SILENT:
+                posted.wait(10)
+            if ending == RESETS:
+                # A linger of zero seconds: the close is a reset, not a FIN.
+                linger = struct.pack("hh" if sys.platform == "win32" else "ii", 1, 0)
+                conn.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, linger)
+
+    def post_to_it(status: int, rest: bytes, ending: str, timeout: float = 10) -> tuple[int, object] | str:
+        thread = threading.Thread(target=answer, args=(status, rest, ending), daemon=True)
+        thread.start()
+        url = f"http://127.0.0.1:{listener.getsockname()[1]}/{SENDER}"
+        try:
+            return post(url, b"frame", timeout=timeout)
+        finally:
+            posted.set()
+            thread.join(timeout=10)
+
+    try:
+        yield post_to_it
+    finally:
+        listener.close()
+
+
+class TestAnAnswerCutOffInItsBody:
+    """`post` returns a string for it, on a refusal as on a success (#91).
+
+    A read of the body fails in two kinds: the socket's own `OSError`, for a
+    reset or a silence, and `http.client`'s `HTTPException`, for a chunked
+    body that ends before its last chunk.
+    """
+
+    def test_a_reset_in_a_refusal_names_the_status_and_the_reset(self, cut_off):
+        answer = cut_off(404, PART_OF_A_LENGTH, RESETS)
+        assert isinstance(answer, str)
+        assert answer.startswith("an answer with status 404 could not be read whole: [")
+        assert "Errno" in answer or "WinError" in answer
+
+    def test_a_reset_in_a_success_is_the_reset_alone(self, cut_off):
+        answer = cut_off(200, PART_OF_A_LENGTH, RESETS)
+        assert isinstance(answer, str)
+        assert answer.startswith(("[Errno", "[WinError"))
+
+    def test_a_silence_in_a_refusal_names_the_status_and_the_timeout(self, cut_off):
+        assert cut_off(404, PART_OF_A_LENGTH, GOES_SILENT, timeout=1) == (
+            "an answer with status 404 could not be read whole: timed out"
+        )
+
+    def test_chunks_that_end_early_in_a_refusal_name_the_status_and_the_failure(self, cut_off):
+        assert cut_off(404, ONE_CHUNK_AND_NO_LAST, CLOSES) == (
+            "an answer with status 404 could not be read whole: "
+            "IncompleteRead: IncompleteRead(14 bytes read)"
+        )
+
+    def test_chunks_that_end_early_in_a_success_are_the_failure_alone(self, cut_off):
+        assert cut_off(200, ONE_CHUNK_AND_NO_LAST, CLOSES) == "IncompleteRead: IncompleteRead(14 bytes read)"
+
+
+class TestEdgeCasesOfACutOffAnswer:
+    """Run and recorded on the branch, and not merged (#91)."""
+
+    def test_a_run_whose_refusal_is_cut_off_ends_unreachable(self, monkeypatch, cut_off):
+        monkeypatch.setattr(
+            "crosslink.produce.post", lambda url, frame: cut_off(404, PART_OF_A_LENGTH, RESETS)
+        )
+        code, line, _ = run(argv_for("http://127.0.0.1:1/x"), MemoryStore())
+        assert (code, line["event"]) == (1, EVENT_UNREACHABLE)
+        assert line["detail"].startswith("an answer with status 404 could not be read whole: ")
+
+    @pytest.mark.parametrize("status", [200, 404])
+    def test_a_body_short_of_its_length_is_an_answer(self, status, cut_off):
+        assert cut_off(status, PART_OF_A_LENGTH, CLOSES) == (status, "x" * 14)
