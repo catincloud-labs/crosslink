@@ -284,9 +284,11 @@ class _RedirectIsTheAnswer(urllib.request.HTTPRedirectHandler):
     http_error_308 = http_error_302
 
 
-# What an answer that cannot be read raises: the socket's own error,
-# `http.client`'s, the `ValueError` its chunk reader lets out for a size
-# such as `-5`, and the `RecursionError` of JSON nested too deep.
+# What a request that cannot be sent, or an answer that cannot be read,
+# raises: the socket's own error, `http.client`'s, a `ValueError`, and the
+# `RecursionError` of JSON nested too deep. The `ValueError` is the chunk
+# reader's for a size such as `-5`, or an address's that does not encode,
+# before anything is sent.
 _UNREADABLE = (OSError, http.client.HTTPException, ValueError, RecursionError)
 
 
@@ -299,7 +301,8 @@ class _Answer(Protocol):
 def _answer_body(raw: bytes) -> object:
     # The comparer answers JSON; anything between the two that does not is
     # reported as the text it sent rather than swallowed. JSON nested too deep
-    # to read is neither: its `RecursionError` is `post`'s to catch.
+    # to read is neither: its `RecursionError` is caught where the answer is
+    # read from, in `post` for a success and in `_refusal` for a refusal.
     try:
         return json.loads(raw)
     except ValueError:
@@ -323,7 +326,8 @@ def _bounded_answer(status: int, answer: _Answer) -> tuple[int, object] | str:
         )
     # `http.client` raises nothing when a bounded read meets the end early. It
     # leaves in `length` how much of the `Content-Length` never came, and
-    # `None` there for an answer that declared none.
+    # `None` there for an answer that declared none. The default is for the
+    # suite's stand-in, which has no `length`; `http.client`'s answers have it.
     missing: int | None = getattr(answer, "length", None)
     if missing:
         raise http.client.IncompleteRead(raw, missing)
@@ -363,9 +367,10 @@ def post(url: str, body: bytes, timeout: float = POST_TIMEOUT_SECONDS) -> tuple[
     with its own status and body, and the address it names is sent nothing.
     The string is one of four things:
 
-    - a request that got no HTTP response at all: a refused connection, a
-      timeout, a name that does not resolve, or a listener that answered in
-      something other than HTTP, which is what a wrong port looks like;
+    - a request that got no HTTP response at all: an address that does not
+      encode, so nothing is sent, a refused connection, a timeout, a name that
+      does not resolve, or a listener that answered in something other than
+      HTTP, which is what a wrong port looks like;
     - an answer, of any status, longer than ``MAX_ANSWER_BYTES``, which is
       refused before the rest of it is read;
     - an answer, of any status, cut off in its body: a reset, a silence longer
