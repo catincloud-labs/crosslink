@@ -935,15 +935,19 @@ def stops_at_the_maximum(response_class) -> None:
 
 def stops_at_the_deadline(response_class, monkeypatch) -> None:
     """``response_class`` gives up on an answer once the socket's timeout has
-    passed over all of it, where no receive waited at all."""
+    passed over all of it, where no receive waited at all, and says what a
+    receive that waited too long says."""
 
     supply = SuppliedSocket(WHOLE, most=1, pace=0.4)
     monkeypatch.setattr(time, "monotonic", lambda: supply.clock)
-    response = response_class(supply)
-    with contextlib.suppress(TimeoutError):
+    response, said = response_class(supply), None
+    try:
         response.begin()
+    except TimeoutError as error:
+        said = str(error)
     assert supply.clock <= 1.0 + supply.pace, f"still reading after {supply.clock:.1f} seconds"
     assert supply.latest <= 1.0 + 1e-6, f"a receive was given until {supply.latest:.1f} seconds"
+    assert said == "timed out"
 
 
 @pytest.fixture
