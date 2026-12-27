@@ -506,7 +506,7 @@ class Supply:
 
 
 class SuppliedResponse(Supply):
-    """What ``urlopen`` returns on a success, with a counted ``Supply`` as its body."""
+    """What the opener returns on a success, with a counted ``Supply`` as its body."""
 
     def __init__(self, status: int, size: int) -> None:
         super().__init__(size)
@@ -771,6 +771,17 @@ class TestAnAnswerThatCannotBeRead:
         answer = cut_off(200, rest, CLOSES)
         assert isinstance(answer, str)
         assert answer.startswith("RecursionError: ")
+
+    def test_a_refusal_whose_chunk_size_is_no_size_names_the_status(self, cut_off):
+        answer = cut_off(404, b"Transfer-Encoding: chunked\r\n\r\n-5\r\n", CLOSES)
+        assert isinstance(answer, str)
+        assert answer.startswith("an answer with status 404 could not be read whole: ")
+
+    def test_a_refusal_nested_too_deep_names_the_status(self, cut_off):
+        rest = b"Content-Length: %d\r\n\r\n" % TOO_DEEP + b"[" * TOO_DEEP
+        answer = cut_off(404, rest, CLOSES)
+        assert isinstance(answer, str)
+        assert answer.startswith("an answer with status 404 could not be read whole: RecursionError: ")
 
     def test_json_nested_too_deep_to_write_ends_the_run_unreachable(self, monkeypatch):
         """`json` reads an answer one level deeper than it writes the line around it."""
