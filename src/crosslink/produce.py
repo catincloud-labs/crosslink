@@ -69,7 +69,10 @@ redirect is not followed: it is ``answered`` with its own status, so exit 1,
 and the address it names is sent nothing. An answer longer than
 ``MAX_ANSWER_BYTES`` ends the run ``unreachable`` too, with a ``detail`` that
 names the maximum and the status: the comparer was reached, and what it sent is
-refused before the rest of it is read. An answer that cannot be read whole ends
+refused before the rest of it is read. So does an answer that takes more than
+twice that from the connection, where every byte counts and not the body
+alone, and one that is not whole ``POST_TIMEOUT_SECONDS`` after the request was
+sent, however steadily it arrives. An answer that cannot be read whole ends
 the run ``unreachable`` as well, whatever its status: one a reset cuts off, one
 that ends before its ``Content-Length``, one whose chunks do not parse, or one
 whose JSON nests too deep to read or to write in the line. A refusal's
@@ -125,14 +128,17 @@ from __future__ import annotations
 import argparse
 import http.client
 import importlib
+import io
 import json
 import os
 import re
+import socket
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Buffer, Callable, Iterable, Mapping
 from pathlib import Path
 from typing import IO, Any, Protocol
 
@@ -171,7 +177,8 @@ DSN_VARIABLE = "RATION_DSN"
 # Not the interpreter, and not a product name: the comparer's convention.
 USER_AGENT = "producer/1"
 
-# How long a post waits on a silent connection, each read or write. It is
+# How long a post waits for the whole answer, counted from when the request has
+# been sent, and how long it waits to connect and on a write before that. It is
 # the comparer's own bound on a stalled request, `timeout` on
 # `crosslink.serve`'s handler, and the two must match: a stall on the
 # connection is then given up at both ends after one wait.
@@ -189,6 +196,14 @@ _DETAIL_LIMIT = 200
 # One byte past it is read and no more, so an answer past it is refused without
 # buffering the rest.
 MAX_ANSWER_BYTES = framing.MAX_BODY_LENGTH
+
+# The most of one answer this process takes from the connection: the body, and
+# all that `http.client` reads around it and does not hand over, which is status
+# lines, `100 Continue` answers, headers, chunk sizes and their extensions, and
+# trailers. Twice the body's maximum, so that a body at its maximum passes with
+# its headers in chunks of six bytes or more. In smaller chunks the framing is
+# as long as the body or longer, and such an answer is refused.
+_MAX_RECEIVED_BYTES = 2 * MAX_ANSWER_BYTES
 
 # What the names above hold by construction, checked when the module loads.
 # An explicit `raise`, never `assert`, which `python -O` strips. Each check
@@ -284,6 +299,94 @@ class _RedirectIsTheAnswer(urllib.request.HTTPRedirectHandler):
     http_error_308 = http_error_302
 
 
+class _Receiver(io.RawIOBase):
+    """What ``http.client`` reads one answer through: every byte counted, and one deadline.
+
+    It stands between the socket and the buffer that every read of
+    ``http.client``'s goes through, so the two limits hold whatever is being
+    read, and nothing above has to know what that is. The deadline is the
+    socket's timeout, counted from here; a socket with no timeout has none.
+    """
+
+    def __init__(self, sock: socket.socket, raw: io.RawIOBase) -> None:
+        super().__init__()
+        self._sock = sock
+        self._raw = raw
+        self._timeout = sock.gettimeout()
+        self._began = time.monotonic()
+        self._left = _MAX_RECEIVED_BYTES
+
+    def readable(self) -> bool:
+        return True
+
+    def _wait(self) -> float | None:
+        """How long the next receive may take; raises once the deadline has passed."""
+
+        if self._timeout is None:
+            return None
+        wait = self._began + self._timeout - time.monotonic()
+        if wait <= 0:
+            # The socket's own words, so a deadline reads the same whether it
+            # passes during a receive or between two.
+            raise TimeoutError("timed out")
+        return wait
+
+    def readinto(self, buffer: Buffer, /) -> int:
+        self._sock.settimeout(self._wait())
+        try:
+            # One byte past the maximum is received and no more: that byte is
+            # the evidence that the answer ran past it.
+            with memoryview(buffer) as whole, whole[: self._left + 1] as part:
+                received = self._raw.readinto(part) or 0
+        finally:
+            # A proxy's answer to a `CONNECT` is followed on the same socket by
+            # the handshake, the request and the comparer's answer.
+            self._sock.settimeout(self._timeout)
+        if received > self._left:
+            raise OSError(
+                f"the answer runs past the maximum of {_MAX_RECEIVED_BYTES} bytes in all, "
+                f"headers and chunk framing counted; refused, and the rest left unread"
+            )
+        self._left -= received
+        return received
+
+    def close(self) -> None:
+        try:
+            self._raw.close()
+        finally:
+            super().close()
+
+
+class _LimitedResponse(http.client.HTTPResponse):
+    """An answer read through a ``_Receiver``, from its first status line on."""
+
+    def __init__(
+        self, sock: socket.socket, debuglevel: int = 0, method: str | None = None, url: str | None = None
+    ) -> None:
+        super().__init__(sock, debuglevel, method, url)
+        self.fp = io.BufferedReader(_Receiver(sock, self.fp.detach()))
+
+
+# `http.client` makes a connection's `response_class` for every answer read on
+# it, a proxy's to a `CONNECT` included, each when its request has been sent.
+class _Connection(http.client.HTTPConnection):
+    response_class = _LimitedResponse
+
+
+class _SecureConnection(http.client.HTTPSConnection):
+    response_class = _LimitedResponse
+
+
+class _LimitedHTTP(urllib.request.HTTPHandler):
+    def http_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
+        return self.do_open(_Connection, req)
+
+
+class _LimitedHTTPS(urllib.request.HTTPSHandler):
+    def https_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
+        return self.do_open(_SecureConnection, req)
+
+
 # What a request that cannot be sent, or an answer that cannot be read,
 # raises: the socket's own error, `http.client`'s, a `ValueError`, and the
 # `RecursionError` of JSON nested too deep. The `ValueError` is the chunk
@@ -365,7 +468,7 @@ def post(url: str, body: bytes, timeout: float = POST_TIMEOUT_SECONDS) -> tuple[
     Any HTTP status is an answer, a refusal included -- the comparer said
     something, and the line says what. A redirect is one too: it comes back
     with its own status and body, and the address it names is sent nothing.
-    The string is one of four things:
+    The string is one of five things:
 
     - a request that got no HTTP response at all: an address that does not
       encode, so nothing is sent, a refused connection, a timeout, a name that
@@ -373,16 +476,26 @@ def post(url: str, body: bytes, timeout: float = POST_TIMEOUT_SECONDS) -> tuple[
       HTTP, which is what a wrong port looks like;
     - an answer, of any status, longer than ``MAX_ANSWER_BYTES``, which is
       refused before the rest of it is read;
-    - an answer, of any status, cut off in its body: a reset, a silence longer
-      than ``timeout``, a chunked body that ends early, or a body that ends
-      before its ``Content-Length``;
+    - an answer past one of the two limits on all of it. The first is twice
+      ``MAX_ANSWER_BYTES`` from the connection, counting every byte: status
+      lines, ``100 Continue`` answers, headers, chunk sizes and their
+      extensions, trailers and body. The second is ``timeout`` seconds for the
+      whole answer, counted from when the request has been sent. A proxy's
+      answer to a ``CONNECT`` is held to both by itself;
+    - an answer, of any status, cut off in its body: a reset, a chunked body
+      that ends early, or a body that ends before its ``Content-Length``;
     - an answer, of any status, whose body cannot be read as what it says it
       is: a chunk size that is no size, or JSON nested too deep.
 
-    In the last two, a refusal's string names the status that arrived, and a
-    success's is the failure alone. A body that declares no length and is not
-    chunked ends where the connection does, so nothing tells a short one from
-    a whole one, and a body that is not JSON is the answer as text.
+    In the last three, once a refusal's headers have been read its string names
+    the status that arrived, and a success's is the failure alone. A body that
+    declares no length and is not chunked ends where the connection does, so
+    nothing tells a short one from a whole one, and a body that is not JSON is
+    the answer as text.
+
+    ``timeout`` also limits, each by itself, the connection to each address the
+    name resolves to, a TLS handshake, and each write of the request. Resolving
+    the name has no limit here.
     """
 
     request = urllib.request.Request(
@@ -393,8 +506,8 @@ def post(url: str, body: bytes, timeout: float = POST_TIMEOUT_SECONDS) -> tuple[
     )
     try:
         # `build_opener` gives what `urlopen` uses, the environment's proxies
-        # included, with this one handler in the place of its base class.
-        opener = urllib.request.build_opener(_RedirectIsTheAnswer)
+        # included, with these three in the places of their base classes.
+        opener = urllib.request.build_opener(_RedirectIsTheAnswer, _LimitedHTTP, _LimitedHTTPS)
         with opener.open(request, timeout=timeout) as response:
             return _bounded_answer(response.status, response)
     except urllib.error.HTTPError as error:

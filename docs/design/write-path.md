@@ -325,7 +325,7 @@ sequenceDiagram
         St-->>P: Publication(generation)
         P->>P: frame.encode(FINGERPRINT, Sequence.start(generation), envelope bytes)
         P->>C: POST to the --post URL, the sender's path - once
-        C-->>P: status + answer - line `answered` (or `unreachable` if nothing answered in HTTP, or the answer could not be read whole, nested too deep for JSON, or ran past MAX_ANSWER_BYTES)
+        C-->>P: status + answer - line `answered` (or `unreachable` if nothing answered in HTTP, or the answer could not be read whole, nested too deep for JSON, ran past MAX_ANSWER_BYTES in its body or twice that in all, or was not whole within POST_TIMEOUT_SECONDS)
     end
 ```
 

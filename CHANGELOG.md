@@ -11,6 +11,43 @@ from, with the date it was read and what it was read against. This lead is
 living; the entries below it are the record: read each as of when it was
 written.
 
+## `SECURITY.md`, *The surface, stated honestly*, the producer's answer
+
+Read 2026-12-27 against `src/crosslink/produce.py` at `d4588be`, in the change
+that has the producer count every byte it takes from the connection for an
+answer, and hold the whole answer to one deadline. The maximum was on the
+body alone, and nothing counted what `http.client` reads around a body, so the
+sentence held for the body and not for the answer. It was rewritten to name
+both maximums, what counts and the deadline. It read:
+
+> It reads the answer up to `MAX_ANSWER_BYTES`, in `src/crosslink/produce.py`, on a success and on a refusal alike, a redirect being one, and refuses a longer one with the rest left unread.
+
+## `README.md`, *What the comparer and the producer write*, a third time
+
+Read 2026-12-27 against `src/crosslink/produce.py` at `d4588be`, in the same
+change. The producer's `unreachable` row left out an answer that keeps arriving
+and is not whole in time, which now ends a run. The row was rewritten to name
+it. It read:
+
+> | producer | `"event": "unreachable"` | `produce.EVENT_UNREACHABLE` | nothing answered in HTTP, or the answer could not be read whole, nested too deep for JSON, or ran past the most the producer reads |
+
+## `docs/design/write-path.md`, *The producer as a process*, the diagram's answer, a fourth time
+
+Read 2026-12-27 against `src/crosslink/produce.py` at `d4588be`, in the same
+change. The diagram's last message named the body's maximum alone, and was
+rewritten to name the maximum in all and the deadline. It read:
+
+> C-->>P: status + answer - line `answered` (or `unreachable` if nothing answered in HTTP, or the answer could not be read whole, nested too deep for JSON, or ran past MAX_ANSWER_BYTES)
+
+## `AGENTS.md`, *Repo conventions*, what `power-of-ten.json` declares
+
+Read 2026-12-27 against `power-of-ten.json` at `d4588be`, in the same change.
+The declaration gained a read, every byte the producer takes from the
+connection for an answer, with its reader and its violator, and the bullet was
+rewritten to list it. The two sentences read:
+
+> Rule 3 lists `src`'s reads of what another process sends: the comparer's receive, bounded at a whole frame at `ration`'s maximum and read by `tests/test_serve.py::TestTheReceiveIsBounded`; the comparer's drain of what a client still sends after a refusal decided from its request's head, bounded in bytes and in time by `drain_bytes` and `drain_seconds` in `src/crosslink/serve.py` and read by `tests/test_serve.py::TestTheDrainIsBounded`; and the producer's read of the comparer's answer, bounded at `MAX_ANSWER_BYTES` and read by `tests/test_produce.py::TestTheAnswerIsBounded`. Each names a violator: for the receive and the answer, one that refuses too late, and for the drain, one that reads until the client closes.
+
 ## `README.md`, *What the comparer and the producer write*, again
 
 Read 2026-12-27 against `src/crosslink/produce.py` at `8c5fab1`, in the change

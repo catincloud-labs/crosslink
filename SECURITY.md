@@ -62,9 +62,16 @@ assert that it is safe.
   names, and, unless that publication is superseded, sends one `POST` to the
   address given as `--post`, which must be an http(s) URL. It follows no
   redirect, so an answer cannot have it send a request anywhere else. It
-  reads the answer up to `MAX_ANSWER_BYTES`, in `src/crosslink/produce.py`,
-  on a success and on a refusal alike, a redirect being one, and refuses a
-  longer one with the rest left unread.
+  reads an answer's body up to `MAX_ANSWER_BYTES`, in
+  `src/crosslink/produce.py`, on a success and on a refusal alike, a redirect
+  being one, and refuses a longer one with the rest left unread. For one
+  answer it takes at most twice that from the connection, and one byte more
+  to know that there is more. Every byte counts: status lines, `100 Continue`
+  answers, headers, chunk sizes and their extensions, trailers and body. It
+  gives up on an answer that is not whole `POST_TIMEOUT_SECONDS`, there too,
+  after the request was sent. A proxy's answer to a `CONNECT` is held to the
+  same two limits by itself. Resolving the name in `--post` has no time limit
+  of the producer's own.
 - **`crosslink.deliver` runs `git` as a subprocess,** under whatever identity
   the environment already carries: it clones the repository you name into an
   ephemeral directory, commits there, and pushes one new branch to it, refusing

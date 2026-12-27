@@ -402,11 +402,16 @@ after the block.
     what a client still sends after a refusal decided from its request's head,
     bounded in bytes and in time by `drain_bytes` and `drain_seconds` in
     `src/crosslink/serve.py` and read by
-    `tests/test_serve.py::TestTheDrainIsBounded`; and the producer's read of
-    the comparer's answer, bounded at `MAX_ANSWER_BYTES` and read by
-    `tests/test_produce.py::TestTheAnswerIsBounded`. Each names a violator: for
-    the receive and the answer, one that refuses too late, and for the drain,
-    one that reads until the client closes. `deliver.py`'s `git` calls work on
+    `tests/test_serve.py::TestTheDrainIsBounded`; the producer's read of the
+    body of the comparer's answer, bounded at `MAX_ANSWER_BYTES` and read by
+    `tests/test_produce.py::TestTheAnswerIsBounded`; and every byte the
+    producer takes from the connection for an answer, bounded in number by
+    `_MAX_RECEIVED_BYTES` in `src/crosslink/produce.py` and in time by the
+    post's timeout, and read by
+    `tests/test_produce.py::TestTheWholeAnswerIsLimited`. Each names a
+    violator: for the receive and the answer's body, one that refuses too
+    late, for the drain, one that reads until the client closes, and for the
+    whole answer, `http.client`'s own reader. `deliver.py`'s `git` calls work on
     a clone this process made, so they are not on the list. Rule 5 names
     `tests/test_load_time_checks.py`, whose `PLANTS` table holds one wrong fact
     per load-time check in `src`, and which walks `src` so a check added with a
