@@ -184,7 +184,7 @@ USER_AGENT = "producer/1"
 # been sent, and how long it waits to connect and on a write before that. It is
 # the comparer's own bound on a stalled request, `timeout` on
 # `crosslink.serve`'s handler, and the two must match: a stall on the
-# connection is then given up at both ends after one wait.
+# connection is then given up at both ends within that time.
 # `tests/test_copies.py` holds the two equal (#56, ruling 8.2).
 POST_TIMEOUT_SECONDS = 30.0
 
