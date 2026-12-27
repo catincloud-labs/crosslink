@@ -4,7 +4,8 @@
       "reads": [
         "a framed fingerprint envelope another process posts to the comparer, read by crosslink.serve's request handler",
         "what a client still sends after a refusal decided from its request's head, read and thrown away by crosslink.serve's request handler",
-        "the comparer's answer to the producer's post, a success or a refusal, read by crosslink.produce.post"
+        "the body of the comparer's answer to the producer's post, a success or a refusal, read by crosslink.produce.post",
+        "every byte http.client reads for an answer to the producer, a proxy's to a CONNECT included, through crosslink.produce's response class"
       ],
       "readers": [
         {
@@ -18,6 +19,10 @@
         {
           "check": "tests/test_produce.py::TestTheAnswerIsBounded",
           "violator": "tests/test_produce.py::reads_the_whole_answer"
+        },
+        {
+          "check": "tests/test_produce.py::TestTheWholeAnswerIsLimited",
+          "violator": "tests/test_produce.py::ReadsWithoutLimits"
         }
       ]
     },

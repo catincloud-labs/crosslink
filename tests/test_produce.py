@@ -13,7 +13,8 @@ refused publication frames nothing and a store that is gone raises, a
 comparer that answers anything is an answer and a listener that answers
 nothing, or not in HTTP, is `unreachable`, a redirect is the answer and is not
 followed, an answer cut off in its body or that cannot be read is a string and
-not an exception, and the request names no software.
+not an exception, an answer too long or too slow in all is one too, and the
+request names no software.
 
 The graph is this module's own attributes, loaded by `--load test_produce:...`
 exactly as a deployment loads the tree it reduces, so the import path the
@@ -24,12 +25,15 @@ extra.
 
 from __future__ import annotations
 
+import contextlib
+import http.client
 import io
 import json
 import socket
 import struct
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 from email.message import Message
@@ -853,3 +857,228 @@ class TestARedirectIsTheAnswer:
         redirect, seen = redirecting
         assert post(redirect(status, location), b"frame") == (status, "moved")
         assert seen == [("POST", f"/{SENDER}")]
+
+
+# The most `http.client` reads for one answer, every byte it reads counted:
+# twice the body's maximum, as `post`'s docstring says.
+RECEIVED_MAX = 2 * MAX_ANSWER_BYTES
+RUNS_PAST = (
+    f"the answer runs past the maximum of {RECEIVED_MAX} bytes in all, "
+    f"headers and chunk framing counted; refused, and the rest left unread"
+)
+
+WHOLE = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}"
+CHUNKED = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"
+FILLER = b"X-Filler: " + b"a" * 60000 + b"\r\n"
+
+
+class SuppliedSocket:
+    """A connection that hands over ``sent``, at most ``most`` bytes a receive.
+
+    It counts what it handed over. Its clock moves ``pace`` seconds after each
+    receive, so a reader's time is counted without waiting for any, and
+    ``latest`` is the latest that any receive was allowed to end.
+    """
+
+    def __init__(self, sent: bytes, most: int = 1 << 40, pace: float = 0.0, timeout: float = 1.0) -> None:
+        self.sent, self.most, self.pace, self.timeout = sent, most, pace, timeout
+        self.handed, self.clock, self.latest = 0, 0.0, 0.0
+
+    def gettimeout(self) -> float:
+        return self.timeout
+
+    def settimeout(self, timeout: float) -> None:
+        if timeout < 0:
+            raise ValueError("Timeout value out of range")
+        self.timeout = timeout
+
+    def makefile(self, mode: str) -> io.BufferedReader:
+        return io.BufferedReader(SuppliedReceives(self))
+
+
+class SuppliedReceives(io.RawIOBase):
+    """The raw end of a ``SuppliedSocket``, as ``socket.SocketIO`` is a socket's."""
+
+    def __init__(self, supply: SuppliedSocket) -> None:
+        super().__init__()
+        self.supply = supply
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer) -> int:
+        supply = self.supply
+        supply.latest = max(supply.latest, supply.clock + supply.timeout)
+        part = supply.sent[supply.handed:supply.handed + min(len(buffer), supply.most)]
+        buffer[:len(part)] = part
+        supply.handed += len(part)
+        supply.clock += supply.pace
+        return len(part)
+
+
+class ReadsWithoutLimits(http.client.HTTPResponse):
+    """A reader that breaks the rules the class below reads: ``http.client``'s
+    own, which counts nothing and holds each wait, and no more, to the timeout."""
+
+
+def stops_at_the_maximum(response_class) -> None:
+    """``response_class`` reads no more than one byte past the maximum, for a
+    chunk whose size reads as no bound at all."""
+
+    supply = SuppliedSocket(CHUNKED + b"-1\r\n" + b"x" * (2 * RECEIVED_MAX))
+    response = response_class(supply)
+    response.begin()
+    with contextlib.suppress(OSError, http.client.HTTPException):
+        response.read(MAX_ANSWER_BYTES + 1)
+    assert supply.handed <= RECEIVED_MAX + 1, f"read {supply.handed} bytes for the answer"
+
+
+def stops_at_the_deadline(response_class, monkeypatch) -> None:
+    """``response_class`` gives up on an answer once the socket's timeout has
+    passed over all of it, where no receive waited at all, and says what a
+    receive that waited too long says."""
+
+    supply = SuppliedSocket(WHOLE, most=1, pace=0.4)
+    monkeypatch.setattr(time, "monotonic", lambda: supply.clock)
+    response, said = response_class(supply), None
+    try:
+        response.begin()
+    except TimeoutError as error:
+        said = str(error)
+    assert supply.clock <= 1.0 + supply.pace, f"still reading after {supply.clock:.1f} seconds"
+    assert supply.latest <= 1.0 + 1e-6, f"a receive was given until {supply.latest:.1f} seconds"
+    assert said == "timed out"
+
+
+@pytest.fixture
+def streaming():
+    """``post`` answered with ``first``, then ``repeated`` until twice the
+    maximum has been sent, then ``last``: whole and well formed, but for its length."""
+
+    listener = socket.create_server(("127.0.0.1", 0))
+    listener.settimeout(10)
+
+    def answer(first: bytes, repeated: bytes, last: bytes) -> None:
+        conn, _ = listener.accept()
+        with conn, contextlib.suppress(OSError):
+            conn.settimeout(10)
+            received = b""
+            # A `CONNECT` ends with its headers, and a `POST` with its body.
+            while not received.endswith(b"frame") and not received.startswith(b"CONNECT"):
+                received += conn.recv(65536)
+            conn.sendall(first)
+            for _ in range(2 * RECEIVED_MAX // len(repeated) if repeated else 0):
+                conn.sendall(repeated)
+            conn.sendall(last)
+
+    @contextlib.contextmanager
+    def answered_with(first: bytes, repeated: bytes, last: bytes):
+        thread = threading.Thread(target=answer, args=(first, repeated, last), daemon=True)
+        thread.start()
+        try:
+            yield f"127.0.0.1:{listener.getsockname()[1]}"
+        finally:
+            thread.join(timeout=10)
+
+    try:
+        yield answered_with
+    finally:
+        listener.close()
+
+
+class TestTheWholeAnswerIsLimited:
+    """Every byte `http.client` reads for an answer counts toward one maximum,
+    whatever it reads it as, and one deadline holds over
+    the whole answer and not over each wait.
+
+    This class is the coding standard's rule 3 reader for what the producer
+    receives of an answer, declared in `power-of-ten.json`:
+
+    Measures: scripts/check_power_of_ten.py, rule 3
+
+    The violator is `ReadsWithoutLimits`, which is `http.client`'s own reader:
+    both readings refuse it.
+    """
+
+    @pytest.mark.parametrize("first, repeated, last", [
+        (b"", b"HTTP/1.1 100 Continue\r\n" + FILLER + b"\r\n", WHOLE),
+        (b"HTTP/1.1 200 OK\r\n", FILLER, b"Content-Length: 2\r\n\r\n{}"),
+        (CHUNKED, b"1;" + b"a" * 60000 + b"\r\n \r\n", b"2\r\n{}\r\n0\r\n\r\n"),
+        (CHUNKED + b"2\r\n{}\r\n0\r\n", FILLER, b"\r\n"),
+        (CHUNKED + b"-1\r\n", b"x" * 60000, b""),
+    ], ids=["continues", "headers", "chunk-extensions", "trailers", "a-chunk-size-of-minus-one"])
+    def test_an_answer_past_the_maximum_in_all_is_refused(self, streaming, first, repeated, last):
+        with streaming(first, repeated, last) as address:
+            assert post(f"http://{address}/{SENDER}", b"frame", timeout=10) == RUNS_PAST
+
+    def test_a_proxys_answer_to_a_connect_is_held_to_it_too(self, streaming, monkeypatch):
+        monkeypatch.delenv("no_proxy", raising=False)
+        monkeypatch.delenv("NO_PROXY", raising=False)
+        with streaming(b"HTTP/1.1 200 OK\r\n", FILLER, b"\r\n") as address:
+            monkeypatch.setenv("https_proxy", f"http://{address}")
+            answer = post(f"https://comparer.test/{SENDER}", b"frame", timeout=10)
+        assert answer == f"<urlopen error {RUNS_PAST}>"
+
+    def test_a_body_at_its_maximum_in_chunks_of_six_bytes_is_read_whole(self, streaming):
+        chunks, rest = divmod(MAX_ANSWER_BYTES, 6)
+        body = b"6\r\nxxxxxx\r\n" * chunks + b"%x\r\n" % rest + b"x" * rest + b"\r\n0\r\n\r\n"
+        with streaming(CHUNKED, b"", body) as address:
+            answer = post(f"http://{address}/{SENDER}", b"frame", timeout=10)
+        assert answer == (200, "x" * MAX_ANSWER_BYTES)
+
+    def test_an_answer_that_never_stops_arriving_ends_at_the_timeout(self):
+        """The listener sends a byte every 0.05 s and ends the answer only once
+        `post` has returned, so no wait is long and nothing but the deadline
+        can end the reading. A `post` with none is let go after 10 s, with a
+        whole answer."""
+
+        posted = threading.Event()
+        listener = socket.create_server(("127.0.0.1", 0))
+        listener.settimeout(10)
+
+        def answer() -> None:
+            conn, _ = listener.accept()
+            with conn, contextlib.suppress(OSError):
+                conn.settimeout(10)
+                received = b""
+                while not received.endswith(b"frame"):
+                    received += conn.recv(65536)
+                conn.sendall(b"HTTP/1.1 200 OK\r\nX-Filler: ")
+                for _ in range(200):
+                    conn.sendall(b"a")
+                    if posted.wait(0.05):
+                        return
+                conn.sendall(b"\r\nContent-Length: 2\r\n\r\n{}")
+
+        thread = threading.Thread(target=answer, daemon=True)
+        thread.start()
+        try:
+            url = f"http://127.0.0.1:{listener.getsockname()[1]}/{SENDER}"
+            assert post(url, b"frame", timeout=0.5) == "timed out"
+        finally:
+            posted.set()
+            thread.join(timeout=10)
+            listener.close()
+
+    def test_the_reader_stops_at_the_maximum(self):
+        stops_at_the_maximum(produce._LimitedResponse)
+
+    def test_the_reader_stops_at_a_deadline_that_passes_between_two_receives(self, monkeypatch):
+        stops_at_the_deadline(produce._LimitedResponse, monkeypatch)
+
+    def test_a_reader_with_no_maximum_is_refused_by_this_reading(self):
+        with pytest.raises(AssertionError, match=r"read \d+ bytes for the answer"):
+            stops_at_the_maximum(ReadsWithoutLimits)
+
+    def test_a_reader_with_no_deadline_is_refused_by_this_reading(self, monkeypatch):
+        with pytest.raises(AssertionError, match="still reading after"):
+            stops_at_the_deadline(ReadsWithoutLimits, monkeypatch)
+
+    def test_a_read_answer_leaves_the_connection_its_whole_timeout(self, monkeypatch):
+        """A proxy's answer to a `CONNECT` is followed on the same socket by a
+        handshake, a request and the comparer's answer, each with a timeout of its own."""
+
+        supply = SuppliedSocket(WHOLE, most=20, pace=0.4)
+        monkeypatch.setattr(time, "monotonic", lambda: supply.clock)
+        produce._LimitedResponse(supply).begin()
+        assert supply.timeout == 1.0
