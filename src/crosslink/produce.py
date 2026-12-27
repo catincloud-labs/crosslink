@@ -64,12 +64,16 @@ writes exactly one JSON line on stdout, and exits with a status that says
 whether the comparer took the frame: ``reduced`` for
 ``--dry-run`` (exit 0); ``answered`` with the comparer's ``status`` and its
 ``answer`` (exit 0 only on 200 -- a ``drift`` verdict is the comparer's news,
-not a producer failure); ``superseded`` and ``unreachable`` (exit 1). An
-answer longer than ``MAX_ANSWER_BYTES`` ends the run ``unreachable`` too, with
-a ``detail`` that names the maximum and the status: the comparer was reached,
-and what it sent is refused before the rest of it is read. An answer whose
-body fails while it is read, such as one a reset cuts off, ends the run
-``unreachable`` as well, and a refusal's ``detail`` then names its status. The
+not a producer failure); ``superseded`` and ``unreachable`` (exit 1). A
+redirect is not followed: it is ``answered`` with its own status, so exit 1,
+and the address it names is sent nothing. An answer longer than
+``MAX_ANSWER_BYTES`` ends the run ``unreachable`` too, with a ``detail`` that
+names the maximum and the status: the comparer was reached, and what it sent is
+refused before the rest of it is read. An answer that cannot be read whole ends
+the run ``unreachable`` as well, whatever its status: one a reset cuts off, one
+that ends before its ``Content-Length``, one whose chunks do not parse, or one
+whose JSON nests too deep to read or to write in the line. A refusal's
+``detail`` then names its status. The
 line carries counts, layer names and digests, never a model name: the comparer's
 lines keep the body out, and so do these. A reduction that raises -- an
 import that fails, two assets reducing to one name -- raises here too, as a
@@ -261,6 +265,31 @@ def publish_epoch(
     return read, publication.generation if publication is not None else None
 
 
+class _RedirectIsTheAnswer(urllib.request.HTTPRedirectHandler):
+    """Follows no redirect, so ``urllib`` raises each as the ``HTTPError`` it does for a refusal.
+
+    The base class follows a 301, a 302 or a 303 to a ``POST`` with a ``GET``,
+    after reading the redirect's whole body, and parses the ``Location`` of
+    all five. ``None`` says that this handler does not deal with the answer.
+    """
+
+    def http_error_302(
+        self, req: urllib.request.Request, fp: IO[bytes], code: int, msg: str, headers: http.client.HTTPMessage
+    ) -> None:
+        return None
+
+    http_error_301 = http_error_302
+    http_error_303 = http_error_302
+    http_error_307 = http_error_302
+    http_error_308 = http_error_302
+
+
+# What an answer that cannot be read raises: the socket's own error,
+# `http.client`'s, the `ValueError` its chunk reader lets out for a size
+# such as `-5`, and the `RecursionError` of JSON nested too deep.
+_UNREADABLE = (OSError, http.client.HTTPException, ValueError, RecursionError)
+
+
 class _Answer(Protocol):
     """What both reads of an answer read from: a response, or the error that carries one."""
 
@@ -269,7 +298,8 @@ class _Answer(Protocol):
 
 def _answer_body(raw: bytes) -> object:
     # The comparer answers JSON; anything between the two that does not is
-    # reported as the text it sent rather than swallowed.
+    # reported as the text it sent rather than swallowed. JSON nested too deep
+    # to read is neither: its `RecursionError` is `post`'s to catch.
     try:
         return json.loads(raw)
     except ValueError:
@@ -280,7 +310,9 @@ def _bounded_answer(status: int, answer: _Answer) -> tuple[int, object] | str:
     """``(status, answer)``, or why an answer past ``MAX_ANSWER_BYTES`` is refused.
 
     One byte past the maximum is read and no more: that byte is the evidence
-    the answer ran past it, and the rest is never buffered.
+    the answer ran past it, and the rest is never buffered. An answer that
+    ended before its ``Content-Length`` raises ``IncompleteRead``, as a chunked
+    one that ends early does by itself.
     """
 
     raw = answer.read(MAX_ANSWER_BYTES + 1)
@@ -289,10 +321,16 @@ def _bounded_answer(status: int, answer: _Answer) -> tuple[int, object] | str:
             f"an answer with status {status} runs past the maximum of "
             f"{MAX_ANSWER_BYTES} bytes; refused, and the rest left unread"
         )
+    # `http.client` raises nothing when a bounded read meets the end early. It
+    # leaves in `length` how much of the `Content-Length` never came, and
+    # `None` there for an answer that declared none.
+    missing: int | None = getattr(answer, "length", None)
+    if missing:
+        raise http.client.IncompleteRead(raw, missing)
     return status, _answer_body(raw)
 
 
-def _failure(error: OSError | http.client.HTTPException) -> str:
+def _failure(error: Exception) -> str:
     """What a failed request, or a failed read of its answer, says of itself, on one line."""
 
     if isinstance(error, OSError):
@@ -313,7 +351,7 @@ def _refusal(error: urllib.error.HTTPError) -> tuple[int, object] | str:
 
     try:
         return _bounded_answer(error.code, error)
-    except (OSError, http.client.HTTPException) as failed:
+    except _UNREADABLE as failed:
         return f"an answer with status {error.code} could not be read whole: {_failure(failed)}"
 
 
@@ -321,7 +359,9 @@ def post(url: str, body: bytes, timeout: float = POST_TIMEOUT_SECONDS) -> tuple[
     """``POST`` one frame: ``(status, answer)``, or why nothing readable answered.
 
     Any HTTP status is an answer, a refusal included -- the comparer said
-    something, and the line says what. The string is one of three things:
+    something, and the line says what. A redirect is one too: it comes back
+    with its own status and body, and the address it names is sent nothing.
+    The string is one of four things:
 
     - a request that got no HTTP response at all: a refused connection, a
       timeout, a name that does not resolve, or a listener that answered in
@@ -329,11 +369,15 @@ def post(url: str, body: bytes, timeout: float = POST_TIMEOUT_SECONDS) -> tuple[
     - an answer, of any status, longer than ``MAX_ANSWER_BYTES``, which is
       refused before the rest of it is read;
     - an answer, of any status, cut off in its body: a reset, a silence longer
-      than ``timeout``, or a chunked body that ends early. A refusal's string
-      names the status that arrived; a success's is the failure alone.
+      than ``timeout``, a chunked body that ends early, or a body that ends
+      before its ``Content-Length``;
+    - an answer, of any status, whose body cannot be read as what it says it
+      is: a chunk size that is no size, or JSON nested too deep.
 
-    A body that closes short of its ``Content-Length`` is not among them.
-    The read raises nothing for it, so what arrived is the answer.
+    In the last two, a refusal's string names the status that arrived, and a
+    success's is the failure alone. A body that declares no length and is not
+    chunked ends where the connection does, so nothing tells a short one from
+    a whole one, and a body that is not JSON is the answer as text.
     """
 
     request = urllib.request.Request(
@@ -343,11 +387,14 @@ def post(url: str, body: bytes, timeout: float = POST_TIMEOUT_SECONDS) -> tuple[
         headers={"Content-Type": "application/octet-stream", "User-Agent": USER_AGENT},
     )
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        # `build_opener` gives what `urlopen` uses, the environment's proxies
+        # included, with this one handler in the place of its base class.
+        opener = urllib.request.build_opener(_RedirectIsTheAnswer)
+        with opener.open(request, timeout=timeout) as response:
             return _bounded_answer(response.status, response)
     except urllib.error.HTTPError as error:
         return _refusal(error)
-    except (OSError, http.client.HTTPException) as error:
+    except _UNREADABLE as error:
         return _failure(error)
 
 
@@ -410,7 +457,13 @@ def _run(
         return _emit(out, {"event": EVENT_UNREACHABLE, **base, "detail": answer}, 1)
     status, body = answer
     record = {"event": EVENT_ANSWERED, **base, "status": status, "answer": body}
-    return _emit(out, record, 0 if status == 200 else 1)
+    try:
+        return _emit(out, record, 0 if status == 200 else 1)
+    except RecursionError as error:
+        # The answer nests as deep as JSON can be read, and the line around it
+        # is one level more. `_emit` writes nothing before it has the line.
+        detail = f"an answer with status {status} could not be written: {_failure(error)}"
+        return _emit(out, {"event": EVENT_UNREACHABLE, **base, "detail": detail}, 1)
 
 
 def _spec(text: str) -> str:

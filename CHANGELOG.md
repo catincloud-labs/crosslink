@@ -11,6 +11,38 @@ from, with the date it was read and what it was read against. This lead is
 living; the entries below it are the record: read each as of when it was
 written.
 
+## `README.md`, *What the comparer and the producer write*, again
+
+Read 2026-12-27 against `src/crosslink/produce.py` at `8c5fab1`, in the change
+that has the producer log a redirect as its own answer, and an answer it
+cannot read whole as `unreachable` (part of #94). The producer followed a
+redirect and logged the second page's status and answer, which the `answered`
+row did not say, and an answer that ended before its `Content-Length` was
+`answered`, so the `unreachable` row left it out. Both were rewritten to say
+what is true after the change. They read:
+
+> | producer | `"event": "answered"` | `produce.EVENT_ANSWERED` | the comparer answered, and the line carries its status and its answer |
+> | producer | `"event": "unreachable"` | `produce.EVENT_UNREACHABLE` | nothing answered in HTTP, reading the answer failed part way, or the answer ran past the most the producer reads |
+
+## `docs/design/write-path.md`, *The producer as a process*, the diagram's answer, a third time
+
+Read 2026-12-27 against `src/crosslink/produce.py` at `8c5fab1`, in the same
+change (part of #94), and for the same reason. The diagram's last message was
+rewritten, and a sentence under the diagram now says that a redirect is not
+followed. The message read:
+
+> C-->>P: status + answer - line `answered` (or `unreachable` if nothing answered in HTTP, reading the answer failed part way, or the answer ran past MAX_ANSWER_BYTES)
+
+## `SECURITY.md`, *The surface, stated honestly*, the producer's request
+
+Read 2026-12-27 against `src/crosslink/produce.py` at `8c5fab1`, in the same
+change (part of #94). A 301, a 302 or a 303 had the producer send a `GET` to
+the address it named, after reading the redirect's whole body with no maximum,
+so neither sentence held for one. They were rewritten to say that no redirect
+is followed and that its body is read as a refusal's is. They read:
+
+> Unless it is run with `--dry-run`, each run connects to that store, publishes one pointer to it as the writer `--publisher` names, and, unless that publication is superseded, sends one `POST` to the address given as `--post`, which must be an http(s) URL. It reads the answer up to `MAX_ANSWER_BYTES`, in `src/crosslink/produce.py`, on a success and on a refusal alike, and refuses a longer one with the rest left unread.
+
 ## `README.md`, *What the comparer and the producer write*
 
 Read 2026-12-23 against `src/crosslink/produce.py` at `67834b9`, in the change

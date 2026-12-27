@@ -325,7 +325,7 @@ sequenceDiagram
         St-->>P: Publication(generation)
         P->>P: frame.encode(FINGERPRINT, Sequence.start(generation), envelope bytes)
         P->>C: POST to the --post URL, the sender's path - once
-        C-->>P: status + answer - line `answered` (or `unreachable` if nothing answered in HTTP, reading the answer failed part way, or the answer ran past MAX_ANSWER_BYTES)
+        C-->>P: status + answer - line `answered` (or `unreachable` if nothing answered in HTTP, or the answer could not be read whole, nested too deep for JSON, or ran past MAX_ANSWER_BYTES)
     end
 ```
 
@@ -334,8 +334,9 @@ comparer's ledger accepts it at count zero. While the store keeps its data, a
 frame from an earlier run is refused `sequence-replayed`; when it does not,
 that is the epoch hazard named above, cleared by removing the comparer's
 ledger file. Every run publishes, including one whose graph did not change.
-Nothing is retried, within a run or across one. `RATION_DSN` unset refuses
-the run; `--dry-run` reduces without a store.
+Nothing is retried, within a run or across one, and a redirect is not
+followed: it is the comparer's answer. `RATION_DSN` unset refuses the run;
+`--dry-run` reduces without a store.
 
 ## Sharp edges a reader should carry
 
