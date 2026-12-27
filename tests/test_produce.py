@@ -11,8 +11,9 @@ states: the tree's carve is applied, the three declaration directories are
 read by stem, a dry run opens nothing even where a store is configured, a
 refused publication frames nothing and a store that is gone raises, a
 comparer that answers anything is an answer and a listener that answers
-nothing, or not in HTTP, is `unreachable`, an answer cut off in its body is a
-string and not an exception, and the request names no software.
+nothing, or not in HTTP, is `unreachable`, a redirect is the answer and is not
+followed, an answer cut off in its body or that cannot be read is a string and
+not an exception, and the request names no software.
 
 The graph is this module's own attributes, loaded by `--load test_produce:...`
 exactly as a deployment loads the tree it reduces, so the import path the
@@ -43,7 +44,7 @@ from ration.memory import MemoryStore
 from test_project import _Definition, _Key
 from test_serve import a_comparer, lines
 
-from crosslink import decode_envelope
+from crosslink import decode_envelope, produce
 from crosslink.conformance import a_single_key_declaration, a_source_declaration
 from crosslink.produce import (
     EVENT_ANSWERED,
@@ -590,12 +591,12 @@ class TestTheAnswerIsBounded:
 
         supply = SuppliedResponse(status, 3 * MAX_ANSWER_BYTES)
 
-        def urlopen(request, timeout):
+        def opened(opener, request, *args, **kwargs):
             if status == 200:
                 return supply
             raise urllib.error.HTTPError(request.full_url, status, "refused", Message(), supply)
 
-        monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+        monkeypatch.setattr(urllib.request.OpenerDirector, "open", opened)
         answer = post(f"http://127.0.0.1:1/{SENDER}", b"frame")
         assert isinstance(answer, str)
         assert supply.handed <= MAX_ANSWER_BYTES + 1, f"read {supply.handed} bytes of the answer"
@@ -650,23 +651,23 @@ ONE_CHUNK_AND_NO_LAST = b"Transfer-Encoding: chunked\r\n\r\ne\r\n" + b"x" * 14 +
 def cut_off(monkeypatch):
     """``post`` answered with a whole head and part of a body, and then cut off.
 
-    The listener ends the answer only once ``urlopen`` has the head. On
+    The listener ends the answer only once ``urllib`` has the head. On
     Linux what arrived before a reset stays readable, so the listener's own
     order would do. Windows throws it away, and a head lost that way fails
-    inside ``urlopen``, where `post` always caught it: the wait keeps the
+    inside the opener, where `post` always caught it: the wait keeps the
     failure in the body on both, whichever side is faster.
     """
 
     head_read, posted = threading.Event(), threading.Event()
-    opened = urllib.request.urlopen
+    unpatched = urllib.request.OpenerDirector.open
 
-    def urlopen(request, timeout):
+    def opened(opener, request, *args, **kwargs):
         try:
-            return opened(request, timeout=timeout)
+            return unpatched(opener, request, *args, **kwargs)
         finally:
             head_read.set()
 
-    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(urllib.request.OpenerDirector, "open", opened)
     listener = socket.create_server(("127.0.0.1", 0))
     listener.settimeout(10)
 
@@ -706,11 +707,13 @@ def cut_off(monkeypatch):
 
 
 class TestAnAnswerCutOffInItsBody:
-    """`post` returns a string for it, on a refusal as on a success (#91).
+    """`post` returns a string for it, on a refusal as on a success (#91, #94).
 
     A read of the body fails in two kinds: the socket's own `OSError`, for a
     reset or a silence, and `http.client`'s `HTTPException`, for a chunked
-    body that ends before its last chunk.
+    body that ends before its last chunk. A body that ends before its
+    `Content-Length` fails no read of `http.client`'s, so `post` raises the
+    same `HTTPException` for it.
     """
 
     def test_a_reset_in_a_refusal_names_the_status_and_the_reset(self, cut_off):
@@ -737,3 +740,185 @@ class TestAnAnswerCutOffInItsBody:
 
     def test_chunks_that_end_early_in_a_success_are_the_failure_alone(self, cut_off):
         assert cut_off(200, ONE_CHUNK_AND_NO_LAST, CLOSES) == "IncompleteRead: IncompleteRead(14 bytes read)"
+
+    def test_a_success_short_of_its_length_is_no_answer(self, cut_off):
+        """Found as an `answered` run that exits 0, at `e91d595` (#94)."""
+
+        assert cut_off(200, PART_OF_A_LENGTH, CLOSES) == (
+            "IncompleteRead: IncompleteRead(14 bytes read, 986 more expected)"
+        )
+
+    def test_a_refusal_short_of_its_length_names_the_status_and_what_is_missing(self, cut_off):
+        assert cut_off(404, PART_OF_A_LENGTH, CLOSES) == (
+            "an answer with status 404 could not be read whole: "
+            "IncompleteRead: IncompleteRead(14 bytes read, 986 more expected)"
+        )
+
+
+# Deeper than `json` reads or writes on any interpreter this package runs on.
+TOO_DEEP = 200_000
+
+
+class TestAnAnswerThatCannotBeRead:
+    """One line, and not a traceback, for each way the reading raises that is
+    neither the socket's error nor `http.client`'s (found at `e91d595`, #94)."""
+
+    def test_a_chunk_size_that_is_no_size_is_a_string(self, cut_off):
+        assert isinstance(cut_off(200, b"Transfer-Encoding: chunked\r\n\r\n-5\r\n", CLOSES), str)
+
+    def test_json_nested_too_deep_to_read_is_a_string(self, cut_off):
+        rest = b"Content-Length: %d\r\n\r\n" % TOO_DEEP + b"[" * TOO_DEEP
+        answer = cut_off(200, rest, CLOSES)
+        assert isinstance(answer, str)
+        assert answer.startswith("RecursionError: ")
+
+    def test_json_nested_too_deep_to_write_ends_the_run_unreachable(self, monkeypatch):
+        """`json` reads an answer one level deeper than it writes the line around it."""
+
+        nested: list = []
+        for _ in range(TOO_DEEP):
+            nested = [nested]
+        monkeypatch.setattr(produce, "post", lambda url, frame: (200, nested))
+        code, line, _ = run(argv_for(f"http://127.0.0.1:1/{SENDER}"), MemoryStore())
+        assert (code, line["event"], line["epoch"]) == (1, EVENT_UNREACHABLE, 1)
+        assert line["detail"].startswith("an answer with status 200 could not be written: RecursionError: ")
+
+
+@pytest.fixture
+def redirecting():
+    """A listener that redirects a request for ``/SENDER``, answers any other
+    with a whole 200, and records the method and the path of both."""
+
+    seen: list = []
+
+    class Handler(BaseHTTPRequestHandler):
+        status, location, body = 0, "", b"moved"
+
+        def do_POST(self) -> None:
+            self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            seen.append((self.command, self.path))
+            redirects = self.path == f"/{SENDER}"
+            body = self.body if redirects else b"{}"
+            self.send_response(self.status if redirects else 200)
+            if redirects:
+                self.send_header("Location", self.location)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        do_GET = do_POST
+
+        def log_message(self, fmt, *args) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def redirect(status: int, location: str) -> str:
+        Handler.status, Handler.location = status, location
+        return f"http://127.0.0.1:{server.server_port}/{SENDER}"
+
+    try:
+        yield redirect, seen
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+class TestARedirectIsTheAnswer:
+    """`post` follows none: each comes back as itself, and nothing is sent to
+    the address it names (found at `e91d595`, #94).
+
+    `urllib` follows the first three for a `POST` by itself. It refuses the
+    other two, but only once it has parsed the `Location`, so theirs is one
+    that does not parse.
+    """
+
+    @pytest.mark.parametrize("status, location", [
+        (301, "/second"), (302, "/second"), (303, "/second"), (307, "http://["), (308, "http://["),
+    ], ids=["301", "302", "303", "307", "308"])
+    def test_a_redirect_comes_back_with_its_own_status_and_body(self, redirecting, status, location):
+        redirect, seen = redirecting
+        assert post(redirect(status, location), b"frame") == (status, "moved")
+        assert seen == [("POST", f"/{SENDER}")]
+
+
+class TestEdgeCasesOfAnAnswerThatIsNotOne:
+    """Run on the branch and not merged (`AGENTS.md`, *Tests merged to main*)."""
+
+    @pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
+    def test_a_run_that_is_redirected_exits_nonzero_on_one_line(self, redirecting, status):
+        redirect, seen = redirecting
+        code, line, _ = run(argv_for(redirect(status, "/second")), MemoryStore())
+        assert (code, line["event"], line["status"], line["answer"]) == (1, EVENT_ANSWERED, status, "moved")
+        assert seen == [("POST", f"/{SENDER}")]
+
+    def test_a_redirect_past_the_maximum_is_refused_with_the_rest_unread(self):
+        size, sent = 64 * 1024 * 1024, []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self) -> None:
+                self.rfile.read(int(self.headers["Content-Length"]))
+                self.send_response(302)
+                self.send_header("Location", "/second")
+                self.send_header("Content-Length", str(size))
+                self.end_headers()
+                try:
+                    for _ in range(size // 65536):
+                        self.wfile.write(bytes(65536))
+                        sent.append(65536)
+                except OSError:
+                    pass
+                done.set()
+
+            def log_message(self, fmt, *args) -> None:
+                pass
+
+        done = threading.Event()
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        server.daemon_threads = True
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            answer = post(f"http://127.0.0.1:{server.server_port}/{SENDER}", b"frame")
+            assert done.wait(10)
+        finally:
+            server.shutdown()
+            server.server_close()
+        assert isinstance(answer, str)
+        assert answer.startswith("an answer with status 302 runs past the maximum of ")
+        print(f"the listener sent {sum(sent)} of {size} bytes")
+        assert sum(sent) < size // 2
+
+    def test_the_proxy_of_the_environment_is_used(self, recorder, monkeypatch):
+        url, seen = recorder
+        monkeypatch.setenv("http_proxy", url.rsplit("/", 1)[0])
+        monkeypatch.setenv("no_proxy", "")
+        # `urlopen` keeps the proxies of its first call: with none kept, `main` passes this too.
+        monkeypatch.setattr(urllib.request, "_opener", None)
+        assert post(f"http://comparer.invalid/{SENDER}", b"frame") == (200, {"kind": BASELINE})
+        assert seen[0][0]["Host"] == "comparer.invalid"
+
+    def test_a_refusal_whose_chunk_size_is_no_size_names_the_status(self, cut_off):
+        answer = cut_off(404, b"Transfer-Encoding: chunked\r\n\r\n-5\r\n", CLOSES)
+        assert answer.startswith("an answer with status 404 could not be read whole: ValueError: ")
+
+    def test_a_refusal_nested_too_deep_names_the_status(self, cut_off):
+        rest = b"Content-Length: %d\r\n\r\n" % TOO_DEEP + b"[" * TOO_DEEP
+        answer = cut_off(404, rest, CLOSES)
+        assert answer.startswith("an answer with status 404 could not be read whole: RecursionError: ")
+
+    @pytest.mark.parametrize("status", [200, 404])
+    def test_a_body_that_never_starts_is_short_of_its_length(self, cut_off, status):
+        answer = cut_off(status, b"Content-Length: 1000\r\n\r\n", CLOSES)
+        assert isinstance(answer, str)
+        assert answer.endswith("IncompleteRead(0 bytes read, 1000 more expected)")
+
+    def test_a_whole_body_that_is_not_json_is_still_the_answer_as_text(self, cut_off):
+        assert cut_off(200, b"Content-Length: 8\r\n\r\nit works", CLOSES) == (200, "it works")
+
+    def test_a_body_with_no_length_is_what_arrived(self, cut_off):
+        assert cut_off(200, b"\r\n{\"kind\": \"no-", CLOSES) == (200, '{"kind": "no-')
+
+    def test_an_empty_answer_is_whole(self, cut_off):
+        assert cut_off(404, b"Content-Length: 0\r\n\r\n", CLOSES) == (404, "")
