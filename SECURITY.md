@@ -60,10 +60,11 @@ assert that it is safe.
   and writes it nowhere. Unless it is run with `--dry-run`, each run connects
   to that store, publishes one pointer to it as the writer `--publisher`
   names, and, unless that publication is superseded, sends one `POST` to the
-  address given as `--post`, which must be an http(s) URL. It reads the
-  answer up to `MAX_ANSWER_BYTES`, in `src/crosslink/produce.py`, on a
-  success and on a refusal alike, and refuses a longer one with the rest
-  left unread.
+  address given as `--post`, which must be an http(s) URL. It follows no
+  redirect, so an answer cannot have it send a request anywhere else. It
+  reads the answer up to `MAX_ANSWER_BYTES`, in `src/crosslink/produce.py`,
+  on a success and on a refusal alike, a redirect being one, and refuses a
+  longer one with the rest left unread.
 - **`crosslink.deliver` runs `git` as a subprocess,** under whatever identity
   the environment already carries: it clones the repository you name into an
   ephemeral directory, commits there, and pushes one new branch to it, refusing
