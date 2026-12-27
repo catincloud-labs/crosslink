@@ -69,10 +69,13 @@ redirect is not followed: it is ``answered`` with its own status, so exit 1,
 and the address it names is sent nothing. An answer longer than
 ``MAX_ANSWER_BYTES`` ends the run ``unreachable`` too, with a ``detail`` that
 names the maximum and the status: the comparer was reached, and what it sent is
-refused before the rest of it is read. So does an answer that takes more than
-twice that from the connection, where every byte counts and not the body
-alone, and one that is not whole ``POST_TIMEOUT_SECONDS`` after the request was
-sent, however steadily it arrives. An answer that cannot be read whole ends
+refused before the rest of it is read. An answer for which ``http.client``
+reads more than twice that, where every byte it reads counts and not the body
+alone, ends the run ``unreachable`` with a ``detail`` that names that maximum. So
+does one that is not whole ``POST_TIMEOUT_SECONDS`` after the request was sent,
+however steadily it arrives, with the socket's own error as its ``detail``. In
+both, a refusal whose headers were read has its status named too, and a success
+does not. An answer that cannot be read whole ends
 the run ``unreachable`` as well, whatever its status: one a reset cuts off, one
 that ends before its ``Content-Length``, one whose chunks do not parse, or one
 whose JSON nests too deep to read or to write in the line. A refusal's
@@ -188,8 +191,8 @@ POST_TIMEOUT_SECONDS = 30.0
 # How much of a non-HTTP listener's first line an `unreachable` line carries.
 _DETAIL_LIMIT = 200
 
-# The most of the comparer's answer this process reads, on a success and on a
-# refusal alike: the answer comes from another owner of state, so it is read
+# The most this process reads of the body of the comparer's answer, on a success
+# and on a refusal alike: it comes from another owner of state, so it is read
 # against a stated maximum. The answer is JSON, not a frame, so the number is
 # borrowed: `ration.frame`'s `MAX_BODY_LENGTH`, the most body a frame carries.
 # An answer reports on one frame, and is far smaller than that.
@@ -197,12 +200,13 @@ _DETAIL_LIMIT = 200
 # buffering the rest.
 MAX_ANSWER_BYTES = framing.MAX_BODY_LENGTH
 
-# The most of one answer this process takes from the connection: the body, and
-# all that `http.client` reads around it and does not hand over, which is status
-# lines, `100 Continue` answers, headers, chunk sizes and their extensions, and
-# trailers. Twice the body's maximum, so that a body at its maximum passes with
-# its headers in chunks of six bytes or more. In smaller chunks the framing is
-# as long as the body or longer, and such an answer is refused.
+# The most `http.client` reads for one answer: the body, and all that it reads
+# around the body and does not hand over, which is status lines, `100 Continue`
+# answers, headers, chunk sizes and their extensions, and trailers. Over `https`
+# these are the bytes inside TLS. Twice the body's maximum, so that a body at
+# its maximum passes with its headers in chunks of six bytes or more. In smaller
+# chunks the framing is as long as the body or longer, and such an answer is
+# refused.
 _MAX_RECEIVED_BYTES = 2 * MAX_ANSWER_BYTES
 
 # What the names above hold by construction, checked when the module loads.
@@ -300,7 +304,7 @@ class _RedirectIsTheAnswer(urllib.request.HTTPRedirectHandler):
 
 
 class _Receiver(io.RawIOBase):
-    """What ``http.client`` reads one answer through: every byte counted, and one deadline.
+    """What ``http.client`` reads one answer through: every byte it reads counted, and one deadline.
 
     It stands between the socket and the buffer that every read of
     ``http.client``'s goes through, so the two limits hold whatever is being
@@ -477,9 +481,10 @@ def post(url: str, body: bytes, timeout: float = POST_TIMEOUT_SECONDS) -> tuple[
     - an answer, of any status, longer than ``MAX_ANSWER_BYTES``, which is
       refused before the rest of it is read;
     - an answer past one of the two limits on all of it. The first is twice
-      ``MAX_ANSWER_BYTES`` from the connection, counting every byte: status
-      lines, ``100 Continue`` answers, headers, chunk sizes and their
-      extensions, trailers and body. The second is ``timeout`` seconds for the
+      ``MAX_ANSWER_BYTES``, counting every byte ``http.client`` reads for the
+      answer: status lines, ``100 Continue`` answers, headers, chunk sizes and
+      their extensions, trailers and body, which over ``https`` are the bytes
+      inside TLS. The second is ``timeout`` seconds for the
       whole answer, counted from when the request has been sent. A proxy's
       answer to a ``CONNECT`` is held to both by itself;
     - an answer, of any status, cut off in its body: a reset, a chunked body

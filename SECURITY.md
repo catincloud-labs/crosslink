@@ -65,9 +65,10 @@ assert that it is safe.
   reads an answer's body up to `MAX_ANSWER_BYTES`, in
   `src/crosslink/produce.py`, on a success and on a refusal alike, a redirect
   being one, and refuses a longer one with the rest left unread. For one
-  answer it takes at most twice that from the connection, and one byte more
-  to know that there is more. Every byte counts: status lines, `100 Continue`
-  answers, headers, chunk sizes and their extensions, trailers and body. It
+  answer, `http.client` reads at most twice that, and one byte more to know
+  that there is more. Every byte it reads counts: status lines,
+  `100 Continue` answers, headers, chunk sizes and their extensions, trailers
+  and body. Over `https` these are the bytes inside TLS. The producer
   gives up on an answer that is not whole `POST_TIMEOUT_SECONDS`, there too,
   after the request was sent. A proxy's answer to a `CONNECT` is held to the
   same two limits by itself. Resolving the name in `--post` has no time limit

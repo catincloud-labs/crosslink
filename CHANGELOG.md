@@ -14,8 +14,8 @@ written.
 ## `SECURITY.md`, *The surface, stated honestly*, the producer's answer
 
 Read 2026-12-27 against `src/crosslink/produce.py` at `d4588be`, in the change
-that has the producer count every byte it takes from the connection for an
-answer, and hold the whole answer to one deadline. The maximum was on the
+that has the producer count every byte `http.client` reads for an answer, and
+hold the whole answer to one deadline. The maximum was on the
 body alone, and nothing counted what `http.client` reads around a body, so the
 sentence held for the body and not for the answer. It was rewritten to name
 both maximums, what counts and the deadline. It read:
@@ -42,8 +42,8 @@ rewritten to name the maximum in all and the deadline. It read:
 ## `AGENTS.md`, *Repo conventions*, what `power-of-ten.json` declares
 
 Read 2026-12-27 against `power-of-ten.json` at `d4588be`, in the same change.
-The declaration gained a read, every byte the producer takes from the
-connection for an answer, with its reader and its violator, and the bullet was
+The declaration gained a read, every byte `http.client` reads for an answer to
+the producer, with its reader and its violator, and the bullet was
 rewritten to list it. The two sentences read:
 
 > Rule 3 lists `src`'s reads of what another process sends: the comparer's receive, bounded at a whole frame at `ration`'s maximum and read by `tests/test_serve.py::TestTheReceiveIsBounded`; the comparer's drain of what a client still sends after a refusal decided from its request's head, bounded in bytes and in time by `drain_bytes` and `drain_seconds` in `src/crosslink/serve.py` and read by `tests/test_serve.py::TestTheDrainIsBounded`; and the producer's read of the comparer's answer, bounded at `MAX_ANSWER_BYTES` and read by `tests/test_produce.py::TestTheAnswerIsBounded`. Each names a violator: for the receive and the answer, one that refuses too late, and for the drain, one that reads until the client closes.

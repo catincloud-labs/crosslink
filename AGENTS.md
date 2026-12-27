@@ -404,8 +404,8 @@ after the block.
     `src/crosslink/serve.py` and read by
     `tests/test_serve.py::TestTheDrainIsBounded`; the producer's read of the
     body of the comparer's answer, bounded at `MAX_ANSWER_BYTES` and read by
-    `tests/test_produce.py::TestTheAnswerIsBounded`; and every byte the
-    producer takes from the connection for an answer, bounded in number by
+    `tests/test_produce.py::TestTheAnswerIsBounded`; and every byte
+    `http.client` reads for an answer, bounded in number by
     `_MAX_RECEIVED_BYTES` in `src/crosslink/produce.py` and in time by the
     post's timeout, and read by
     `tests/test_produce.py::TestTheWholeAnswerIsLimited`. Each names a

@@ -859,8 +859,8 @@ class TestARedirectIsTheAnswer:
         assert seen == [("POST", f"/{SENDER}")]
 
 
-# The most of one answer the producer takes from the connection, every byte of
-# it counted: twice the body's maximum, as `post`'s docstring says.
+# The most `http.client` reads for one answer, every byte it reads counted:
+# twice the body's maximum, as `post`'s docstring says.
 RECEIVED_MAX = 2 * MAX_ANSWER_BYTES
 RUNS_PAST = (
     f"the answer runs past the maximum of {RECEIVED_MAX} bytes in all, "
@@ -922,15 +922,15 @@ class ReadsWithoutLimits(http.client.HTTPResponse):
 
 
 def stops_at_the_maximum(response_class) -> None:
-    """``response_class`` takes no more than one byte past the maximum from the
-    connection, for a chunk whose size reads as no bound at all."""
+    """``response_class`` reads no more than one byte past the maximum, for a
+    chunk whose size reads as no bound at all."""
 
     supply = SuppliedSocket(CHUNKED + b"-1\r\n" + b"x" * (2 * RECEIVED_MAX))
     response = response_class(supply)
     response.begin()
     with contextlib.suppress(OSError, http.client.HTTPException):
         response.read(MAX_ANSWER_BYTES + 1)
-    assert supply.handed <= RECEIVED_MAX + 1, f"took {supply.handed} bytes from the connection"
+    assert supply.handed <= RECEIVED_MAX + 1, f"read {supply.handed} bytes for the answer"
 
 
 def stops_at_the_deadline(response_class, monkeypatch) -> None:
@@ -983,8 +983,8 @@ def streaming():
 
 
 class TestTheWholeAnswerIsLimited:
-    """Every byte the producer takes from the connection counts toward one
-    maximum, whatever `http.client` reads it as, and one deadline holds over
+    """Every byte `http.client` reads for an answer counts toward one maximum,
+    whatever it reads it as, and one deadline holds over
     the whole answer and not over each wait.
 
     This class is the coding standard's rule 3 reader for what the producer
@@ -1063,7 +1063,7 @@ class TestTheWholeAnswerIsLimited:
         stops_at_the_deadline(produce._LimitedResponse, monkeypatch)
 
     def test_a_reader_with_no_maximum_is_refused_by_this_reading(self):
-        with pytest.raises(AssertionError, match=r"took \d+ bytes from the connection"):
+        with pytest.raises(AssertionError, match=r"read \d+ bytes for the answer"):
             stops_at_the_maximum(ReadsWithoutLimits)
 
     def test_a_reader_with_no_deadline_is_refused_by_this_reading(self, monkeypatch):
