@@ -3,7 +3,9 @@
     "rule 3": {
       "reads": [
         "a framed fingerprint envelope another process posts to the comparer, read by crosslink.serve's request handler",
+        "the whole of a request to the comparer, its first line, its headers and its body, read by crosslink.serve's request handler against one deadline",
         "what a client still sends after a refusal decided from its request's head, read and thrown away by crosslink.serve's request handler",
+        "what a client still sends after its connection was refused for being one too many, read and thrown away by crosslink.serve's accepting loop",
         "the body of the comparer's answer to the producer's post, a success or a refusal, read by crosslink.produce.post",
         "every byte http.client reads for an answer to the producer, a proxy's to a CONNECT included, through crosslink.produce's response class"
       ],
@@ -13,8 +15,16 @@
           "violator": "tests/test_serve.py::ReadsBeforeBounding"
         },
         {
+          "check": "tests/test_serve.py::TestTheWholeRequestHasOneDeadline",
+          "violator": "tests/test_serve.py::ReadsWithAWaitEach"
+        },
+        {
           "check": "tests/test_serve.py::TestTheDrainIsBounded",
           "violator": "tests/test_serve.py::DrainsWithoutABound"
+        },
+        {
+          "check": "tests/test_serve.py::TestTheConnectionsAtOnceAreLimited",
+          "violator": "tests/test_serve.py::waits_for_the_refused"
         },
         {
           "check": "tests/test_produce.py::TestTheAnswerIsBounded",
