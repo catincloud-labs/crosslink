@@ -11,6 +11,25 @@ from, with the date it was read and what it was read against. This lead is
 living; the entries below it are the record: read each as of when it was
 written.
 
+## `README.md`, *What the comparer and the producer write*, a fourth time
+
+Read 2026-12-27 against `src/crosslink/serve.py` at `fc5578c`, in the change
+that has the comparer read a whole request against one deadline and handle a
+limited number of connections at once. A `refused` line now also records a
+connection refused before its request is read, which the row left out. The row
+was rewritten to name it. It read:
+
+> | comparer | `"event": "refused"` | `serve.EVENT_REFUSED` | a request refused, its layer and its control saying where and why |
+
+## `AGENTS.md`, *Repo conventions*, what `power-of-ten.json` declares, again
+
+Read 2026-12-27 against `power-of-ten.json` at `fc5578c`, in the same change.
+The declaration gained two reads, the whole of a request against one deadline
+and what a refused connection still sends, each with its reader and its
+violator, and the bullet was rewritten to list them. The two sentences read:
+
+> Rule 3 lists `src`'s reads of what another process sends: the comparer's receive, bounded at a whole frame at `ration`'s maximum and read by `tests/test_serve.py::TestTheReceiveIsBounded`; the comparer's drain of what a client still sends after a refusal decided from its request's head, bounded in bytes and in time by `drain_bytes` and `drain_seconds` in `src/crosslink/serve.py` and read by `tests/test_serve.py::TestTheDrainIsBounded`; the producer's read of the body of the comparer's answer, bounded at `MAX_ANSWER_BYTES` and read by `tests/test_produce.py::TestTheAnswerIsBounded`; and every byte `http.client` reads for an answer, bounded in number by `_MAX_RECEIVED_BYTES` in `src/crosslink/produce.py` and in time by the post's timeout, and read by `tests/test_produce.py::TestTheWholeAnswerIsLimited`. Each names a violator: for the receive and the answer's body, one that refuses too late, for the drain, one that reads until the client closes, and for the whole answer, `http.client`'s own reader.
+
 ## `SECURITY.md`, *The surface, stated honestly*, the producer's answer
 
 Read 2026-12-27 against `src/crosslink/produce.py` at `d4588be`, in the change

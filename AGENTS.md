@@ -398,27 +398,34 @@ after the block.
   - **`power-of-ten.json` at the root declares what `src`'s own suite reads.**
     Rule 3 lists `src`'s reads of what another process sends: the comparer's
     receive, bounded at a whole frame at `ration`'s maximum and read by
-    `tests/test_serve.py::TestTheReceiveIsBounded`; the comparer's drain of
-    what a client still sends after a refusal decided from its request's head,
-    bounded in bytes and in time by `drain_bytes` and `drain_seconds` in
-    `src/crosslink/serve.py` and read by
-    `tests/test_serve.py::TestTheDrainIsBounded`; the producer's read of the
-    body of the comparer's answer, bounded at `MAX_ANSWER_BYTES` and read by
-    `tests/test_produce.py::TestTheAnswerIsBounded`; and every byte
-    `http.client` reads for an answer, bounded in number by
+    `tests/test_serve.py::TestTheReceiveIsBounded`; the whole of a request to
+    the comparer, bounded in time by `timeout` in `src/crosslink/serve.py` and
+    read by `tests/test_serve.py::TestTheWholeRequestHasOneDeadline`; the
+    comparer's drain of what a client still sends after a refusal decided from
+    its request's head, bounded in bytes and in time by `drain_bytes` and
+    `drain_seconds` in `src/crosslink/serve.py` and read by
+    `tests/test_serve.py::TestTheDrainIsBounded`; what the accepting loop
+    throws away of a connection refused for being one too many, bounded by the
+    same two and by `max_connections` in number, and read by
+    `tests/test_serve.py::TestTheConnectionsAtOnceAreLimited`; the producer's
+    read of the body of the comparer's answer, bounded at `MAX_ANSWER_BYTES`
+    and read by `tests/test_produce.py::TestTheAnswerIsBounded`; and every
+    byte `http.client` reads for an answer, bounded in number by
     `_MAX_RECEIVED_BYTES` in `src/crosslink/produce.py` and in time by the
     post's timeout, and read by
     `tests/test_produce.py::TestTheWholeAnswerIsLimited`. Each names a
     violator: for the receive and the answer's body, one that refuses too
-    late, for the drain, one that reads until the client closes, and for the
-    whole answer, `http.client`'s own reader. `deliver.py`'s `git` calls work on
-    a clone this process made, so they are not on the list. Rule 5 names
-    `tests/test_load_time_checks.py`, whose `PLANTS` table holds one wrong fact
-    per load-time check in `src`, and which walks `src` so a check added with a
-    message of its own and no plant reads red. A load-time check is an explicit
-    `raise` at a module's top level, never an `assert`. The day `src` adds a
-    read from another process, the declaration is false, and the same change
-    lists the read and names its reader.
+    late, for the drain, one that reads until the client closes, for the
+    accepting loop, one that waits for the client it refused, and for the
+    whole request and the whole answer, the standard library's own readers.
+    `deliver.py`'s `git` calls work on a clone this process made, so they are
+    not on the list. Rule 5 names `tests/test_load_time_checks.py`, whose
+    `PLANTS` table holds one wrong fact per load-time check in `src`, and
+    which walks `src` so a check added with a message of its own and no plant
+    reads red. A load-time check is an explicit `raise` at a module's top
+    level, never an `assert`. The day `src` adds a read from another process,
+    the declaration is false, and the same change lists the read and names its
+    reader.
 - **A false comment in a code or configuration file is rewritten, and its
   old text is cut.** This covers a comment or a docstring in any file that is
   not Markdown: `.py`, `.toml`, `.yml`, `.sh`, `.json` and the like. When one

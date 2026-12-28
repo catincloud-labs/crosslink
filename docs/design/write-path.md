@@ -277,6 +277,15 @@ answer. `unknown-sender` also answers a path that is one segment and names no
 sender the process was started with, and that one comes after the body is read
 and before its frame is decoded.
 
+Each connection has a thread, and at most `_Handler.max_connections` are handled
+at once. One more is refused where it is accepted, `too-many-connections` with a
+503, before any of its request is read and with no thread; it is logged, and
+drained as above by the accepting loop, which does not wait for it. A request
+that is not whole within `_Handler.timeout` of its thread taking the connection
+is given up on, unanswered and unlogged, however steadily it arrives. A client
+that has left while its request is read or its answer written is not a fault,
+and no traceback is printed for it.
+
 The standing objective is the envelope last **accepted**, stored as received
 at `--baseline` before its verdict goes out; after a restart, the first
 request reads `no-drift`. Refused requests leave it alone. The comparer

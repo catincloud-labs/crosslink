@@ -69,14 +69,14 @@ PLANTS = (
         "serve",
         'BODY_TOO_LARGE = "body-too-large"',
         'BODY_TOO_LARGE = "length-required"',
-        "serve: the comparer's own controls are not three strings apart from the frame's",
+        "serve: the comparer's own controls are not four strings apart from the frame's",
     ),
     Plant(
         "serve-an-own-control-is-a-frame-control",
         "serve",
         'BODY_TOO_LARGE = "body-too-large"',
         'BODY_TOO_LARGE = "oversized"',
-        "serve: the comparer's own controls are not three strings apart from the frame's",
+        "serve: the comparer's own controls are not four strings apart from the frame's",
     ),
     Plant(
         "serve-two-events-one-string",

@@ -25,6 +25,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import queue
 import re
 import socket
 import struct
@@ -34,7 +35,8 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from http.server import ThreadingHTTPServer
+from contextlib import ExitStack, suppress
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -43,7 +45,7 @@ from test_delta import a_snapshot
 from test_service import a_drifted_snapshot
 from test_wire import an_envelope
 
-from crosslink import encode_envelope
+from crosslink import encode_envelope, serve
 from crosslink.serve import (
     BODY_TOO_LARGE,
     LAYER_COMPARER,
@@ -1011,6 +1013,382 @@ class TestTheDrainIsBounded:
             tmp_path, DrainsWithoutABound, "Content-Length: 5000\r\n", bytes(1000),
             drain_bytes=1000, drain_seconds=0.2, wait=2,
         )
+
+
+class ReadsWithAWaitEach(_Handler):
+    """A receiver that breaks the rule the class below reads: it reads a request
+    through `http.server`'s own reader, whose timeout begins again at each wait,
+    so a client that sends a byte inside each one decides how long it is held."""
+
+    def setup(self) -> None:
+        BaseHTTPRequestHandler.setup(self)
+
+
+class TestTheWholeRequestHasOneDeadline:
+    """A request is read whole within `timeout` of its connection being taken,
+    or its connection is given up on, however steadily its bytes arrive.
+
+    This class is the coding standard's rule 3 reader for the time the
+    comparer gives a request, declared in `power-of-ten.json`:
+
+    Measures: scripts/check_power_of_ten.py, rule 3
+
+    The violator is `ReadsWithAWaitEach`. The client sends a byte each 0.02
+    seconds and stops only once it has been given up on, or after far longer
+    than the deadline, so which comes first is decided by order. The violator's
+    reading is the exception: its client must never pause for a whole timeout.
+    """
+
+    WAIT = 10
+
+    def _given_up_on(self, tmp_path, handler, first: bytes, *, wait: float) -> bool:
+        """Is a client that sends ``first`` and then a byte at a time let go within ``wait``?"""
+
+        class Hurried(handler):
+            timeout = 0.3
+
+        server, let_go = drained_by(Hurried, a_comparer(tmp_path)[0], drain_bytes=0, drain_seconds=0)
+        # Or the body below would be refused by its length, and never read.
+        server.RequestHandlerClass.max_body = MAX_BODY_BYTES
+        try:
+            with socket.create_connection(server.server_address, timeout=10) as client:
+                client.sendall(first)
+                give_up = time.monotonic() + wait
+                with suppress(OSError):
+                    while not let_go.wait(0.02) and time.monotonic() < give_up:
+                        client.sendall(b"1")
+                # Asked while the client is still there: its close ends a read too.
+                return let_go.is_set()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    @pytest.mark.parametrize(
+        "first",
+        [
+            pytest.param(b"POST /", id="request-line"),
+            pytest.param(f"POST /{SENDER} HTTP/1.1\r\nX: ".encode("ascii"), id="headers"),
+            pytest.param(
+                f"POST /{SENDER} HTTP/1.1\r\nContent-Length: {MAX_BODY_BYTES}\r\n\r\n".encode("ascii"), id="body"
+            ),
+        ],
+    )
+    def test_a_client_that_sends_inside_each_wait_is_given_up_on(self, tmp_path, first):
+        assert self._given_up_on(tmp_path, _Handler, first, wait=self.WAIT)
+
+    def test_a_receiver_that_gives_each_wait_the_timeout_is_refused_by_this_reading(self, tmp_path):
+        assert not self._given_up_on(tmp_path, ReadsWithAWaitEach, b"POST /", wait=1)
+
+    def test_a_deadline_that_has_passed_ends_the_read_with_bytes_waiting(self):
+        """A deadline can pass between two receives, and a client that always
+        has a byte ready never makes one wait."""
+
+        ours, theirs = socket.socketpair()
+        with ours, theirs:
+            theirs.sendall(b"POST")
+            receiver = serve._Receiver(ours, ours.makefile("rb", 0), timeout=30)
+            assert receiver.read(1) == b"P"
+            receiver.deadline = time.monotonic()
+            with pytest.raises(TimeoutError):
+                receiver.read(1)
+
+    def test_the_answer_is_written_with_the_whole_timeout(self, tmp_path):
+        """What is left of the request's time is not what the answer gets. The
+        body comes a while after the head, so less than the whole is left."""
+
+        seen = []
+
+        class Watched(_Handler):
+            def _answer(self, outcome) -> None:
+                seen.append(self.connection.gettimeout())
+                super()._answer(outcome)
+
+        server = serving_with(Watched, a_comparer(tmp_path)[0], MAX_BODY_BYTES)
+        try:
+            with socket.create_connection(server.server_address, timeout=10) as client:
+                client.sendall(a_head(server, f"/{SENDER}", "Content-Length: 1\r\n"))
+                time.sleep(0.1)
+                client.sendall(b"x")
+                while client.recv(65536):
+                    pass
+            assert seen == [_Handler.timeout]
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
+def waits_for_the_refused(server: ThreadingHTTPServer, connection: socket.socket) -> None:
+    """A refusal that breaks the rule the class below reads: the loop that
+    accepts connections reads the refused one until its client closes, so that
+    client decides when the next one is accepted."""
+
+    connection.settimeout(None)
+    while connection.recv(65536):
+        pass
+    connection.close()
+
+
+class TestTheConnectionsAtOnceAreLimited:
+    """At most `max_connections` connections are handled at once. One more is
+    refused there and then, and what its client still sends is thrown away with
+    no thread and no wait, within a maximum in bytes, in time and in number.
+
+    This class is the coding standard's rule 3 reader for what a refused
+    connection still sends, declared in `power-of-ten.json`:
+
+    Measures: scripts/check_power_of_ten.py, rule 3
+
+    The violator is `waits_for_the_refused`. A connection holds its place here
+    by sending nothing, with the shipped `timeout` far off, and a place is
+    known to be given back by its thread having returned.
+    """
+
+    WAIT = 10
+
+    @pytest.fixture
+    def limited(self, tmp_path, monkeypatch):
+        """A function that starts what `make_server` builds with a limit of
+        ``most``, and gives it with its lines and a queue of the threads that
+        have returned."""
+
+        started = []
+
+        def start(most: int, *, drain_bytes: int = MAX_BODY_BYTES, drain_seconds: float = 30.0):
+            monkeypatch.setattr(_Handler, "max_connections", most, raising=False)
+            monkeypatch.setattr(_Handler, "drain_bytes", drain_bytes)
+            monkeypatch.setattr(_Handler, "drain_seconds", drain_seconds)
+            comparer, out = a_comparer(tmp_path)
+            server = make_server(("127.0.0.1", 0), comparer)
+            taken, returned = queue.Queue(), queue.Queue()
+            handle = server.process_request_thread
+
+            def process_request_thread(request, client_address) -> None:
+                taken.put(client_address)
+                handle(request, client_address)
+                returned.put(client_address)
+
+            server.process_request_thread = process_request_thread
+            threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True).start()
+            started.append(server)
+            return server, out, taken, returned
+
+        yield start
+        for server in started:
+            server.shutdown()
+            server.server_close()
+
+    def _holding(self, stack: ExitStack, server, taken) -> socket.socket:
+        """A connection that has its thread, and sends nothing."""
+
+        client = stack.enter_context(socket.create_connection(server.server_address, timeout=self.WAIT))
+        assert taken.get(timeout=self.WAIT) == client.getsockname()
+        return client
+
+    def _refused(self, stack: ExitStack, server, wait: float = WAIT) -> tuple[socket.socket, int, dict]:
+        """One more connection, which sends nothing, and what it is answered."""
+
+        client = stack.enter_context(socket.create_connection(server.server_address, timeout=wait))
+        received = b""
+        while chunk := client.recv(65536):
+            received += chunk
+        head, _, body = received.partition(b"\r\n\r\n")
+        return client, int(head.split()[1]), json.loads(body)
+
+    def _let_go(self, client: socket.socket) -> bool:
+        """Has the comparer closed its end? A byte sent to a closed end draws a reset."""
+
+        give_up = time.monotonic() + self.WAIT
+        with suppress(OSError):
+            while time.monotonic() < give_up:
+                client.sendall(b"x")
+                time.sleep(0.02)
+        return time.monotonic() < give_up
+
+    def test_one_more_than_the_limit_is_refused_and_logged_with_no_thread(self, limited):
+        server, out, taken, _ = limited(2)
+        with ExitStack() as stack:
+            self._holding(stack, server, taken)
+            self._holding(stack, server, taken)
+            _, status, body = self._refused(stack, server)
+            assert (status, body["layer"], body["control"]) == (503, LAYER_COMPARER, "too-many-connections")
+            assert [(line["event"], line["layer"], line["control"]) for line in lines(out)] == [
+                ("refused", LAYER_COMPARER, "too-many-connections")
+            ]
+            assert taken.empty()
+
+    def test_a_refused_client_that_sends_its_whole_request_reads_the_refusal(self, limited):
+        """The client reads the refusal to its end, and only then sends more
+        than the kernel's buffers at both ends hold, as in
+        `TestARefusalDecidedFromTheHeadOutlivesItsBody`."""
+
+        server, _, taken, _ = limited(1)
+        with ExitStack() as stack:
+            self._holding(stack, server, taken)
+            client, status, _ = self._refused(stack, server)
+            assert status == 503
+            for start in range(0, MAX_BODY_BYTES, 16384):
+                client.sendall(bytes(min(16384, MAX_BODY_BYTES - start)))
+
+    def test_a_place_given_back_is_taken_by_the_next(self, limited):
+        server, _, taken, returned = limited(1)
+        with ExitStack() as stack:
+            holder = self._holding(stack, server, taken)
+            assert self._refused(stack, server)[1] == 503
+            holder.close()
+            returned.get(timeout=self.WAIT)
+            status, body = post(f"http://127.0.0.1:{server.server_port}/{SENDER}", a_frame())
+            assert (status, body["kind"]) == (200, BASELINE)
+
+    def test_a_thread_that_does_not_start_gives_its_place_back(self, limited, monkeypatch):
+        server, _, taken, _ = limited(1)
+        real_start = threading.Thread.start
+        refusals = iter([RuntimeError("can't start new thread")])
+
+        def start(thread) -> None:
+            for refusal in refusals:
+                raise refusal
+            real_start(thread)
+
+        monkeypatch.setattr(threading.Thread, "start", start)
+        with ExitStack() as stack:
+            client = stack.enter_context(socket.create_connection(server.server_address, timeout=self.WAIT))
+            assert client.recv(1) == b""
+            self._holding(stack, server, taken)
+
+    def _next_is_answered(self, limited, wait: float, refuse=None) -> bool:
+        """With a refused client still there and silent, is one more answered within ``wait``?"""
+
+        server, _, taken, _ = limited(1)
+        if refuse is not None:
+            server._refuse = lambda connection: refuse(server, connection)
+        with ExitStack() as stack:
+            self._holding(stack, server, taken)
+            stack.enter_context(socket.create_connection(server.server_address, timeout=self.WAIT))
+            try:
+                return self._refused(stack, server, wait)[1] == 503
+            except TimeoutError:
+                return False
+
+    def test_a_refused_client_that_stays_does_not_hold_up_the_next(self, limited):
+        assert self._next_is_answered(limited, self.WAIT)
+
+    def test_a_refusal_that_waits_for_its_client_is_refused_by_this_reading(self, limited):
+        assert not self._next_is_answered(limited, 1, waits_for_the_refused)
+
+    @pytest.mark.parametrize(
+        ("drain_bytes", "drain_seconds"),
+        [pytest.param(MAX_BODY_BYTES, 0.2, id="at-its-time"), pytest.param(10, 30.0, id="at-its-bytes")],
+    )
+    def test_a_refused_client_that_stays_is_let_go(self, limited, drain_bytes, drain_seconds):
+        server, _, taken, _ = limited(1, drain_bytes=drain_bytes, drain_seconds=drain_seconds)
+        with ExitStack() as stack:
+            self._holding(stack, server, taken)
+            assert self._let_go(self._refused(stack, server)[0])
+
+    def test_the_first_refused_is_let_go_when_more_than_the_limit_stay(self, limited):
+        server, _, taken, _ = limited(1)
+        with ExitStack() as stack:
+            self._holding(stack, server, taken)
+            first = self._refused(stack, server)[0]
+            self._refused(stack, server)
+            assert self._let_go(first)
+
+
+class StandInConnection(io.RawIOBase):
+    """A connection whose client sent ``sent``, and which then raises what it
+    is given: ``on_read`` for a read past that, ``on_write`` for any write. So
+    a case does not turn on what one system's kernel says of a client that has
+    left, or on when it says it."""
+
+    def __init__(self, sent: bytes, on_read: OSError | None = None, on_write: OSError | None = None) -> None:
+        super().__init__()
+        self._sent = io.BytesIO(sent)
+        self._on_read = on_read
+        self._on_write = on_write
+        self.written = b""
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer) -> int:
+        received = self._sent.readinto(buffer)
+        if not received and self._on_read is not None:
+            raise self._on_read
+        return received
+
+    def makefile(self, *_) -> io.BufferedReader:
+        return io.BufferedReader(self)
+
+    def sendall(self, data: bytes) -> None:
+        if self._on_write is not None:
+            raise self._on_write
+        self.written += data
+
+    def settimeout(self, _) -> None:
+        pass
+
+    def shutdown(self, _) -> None:
+        pass
+
+
+class TestWhatIsPrintedAsAFault:
+    """A client that has left is not a fault of the comparer's, so no traceback
+    is printed for it. A fault of the comparer's own still prints one, unless it
+    is a `TimeoutError`, which `http.server` takes for the connection's."""
+
+    def _printed(self, comparer: Comparer, connection: StandInConnection, capsys) -> str:
+        """What standard error holds once the thread that handled ``connection`` is done with it."""
+
+        server = make_server(("127.0.0.1", 0), comparer)
+        done = threading.Event()
+        server.shutdown_request = lambda request: done.set()
+        try:
+            server.process_request(connection, ("a client", 0))
+            assert done.wait(10)
+            return capsys.readouterr().err
+        finally:
+            server.server_close()
+
+    @pytest.mark.parametrize(
+        "connection",
+        [
+            pytest.param(
+                lambda: StandInConnection(b"POST / HTTP/1.1\r\n\r\n", on_write=BrokenPipeError(32, "Broken pipe")),
+                id="before-its-answer",
+            ),
+            pytest.param(
+                lambda: StandInConnection(b"POST / HTTP/1.1\r\n", on_read=ConnectionResetError(104, "reset by peer")),
+                id="part-way-through-its-request",
+            ),
+        ],
+    )
+    def test_a_client_that_has_left_prints_nothing(self, tmp_path, capsys, connection):
+        assert self._printed(a_comparer(tmp_path)[0], connection(), capsys) == ""
+
+    def _a_whole_request(self) -> StandInConnection:
+        frame = a_frame()
+        return StandInConnection(f"POST /{SENDER} HTTP/1.1\r\nContent-Length: {len(frame)}\r\n\r\n".encode("ascii") + frame)
+
+    def test_a_state_file_that_cannot_be_written_prints_and_nothing_is_answered(self, tmp_path, capsys, monkeypatch):
+        def replace(src, dst):
+            raise OSError(28, "No space left on device")
+
+        monkeypatch.setattr(os, "replace", replace)
+        comparer, out = a_comparer(tmp_path)
+        connection = self._a_whole_request()
+        assert "No space left on device" in self._printed(comparer, connection, capsys)
+        assert (connection.written, lines(out)) == (b"", [])
+
+    def test_a_line_that_cannot_be_written_prints(self, tmp_path, capsys):
+        """The pipe that broke is the comparer's own output: the same error as
+        a client's that has left, and not the same thing."""
+
+        class Closed(io.StringIO):
+            def write(self, _) -> int:
+                raise BrokenPipeError(32, "Broken pipe")
+
+        comparer = Comparer([SENDER], tmp_path / "baseline.json", Closed())
+        assert "BrokenPipeError" in self._printed(comparer, self._a_whole_request(), capsys)
 
 
 class TestMain:

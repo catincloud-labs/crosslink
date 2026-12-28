@@ -41,10 +41,19 @@ assert that it is safe.
   producer write* in `README.md`, except a frame control, which
   `ration.frame` states. The address it binds is `DEFAULT_BIND` unless the
   deployment passes another, and a body larger than `MAX_BODY_BYTES` is
-  refused; both are in `src/crosslink/serve.py`. After a refusal decided from
+  refused; both are in `src/crosslink/serve.py`. A request that has not
+  arrived whole within `_Handler.timeout` of its connection being taken, its
+  first line, headers and body together, is given up on, however steadily it
+  arrives. Each connection has a thread, and at most `_Handler.max_connections`
+  are handled at once: one more is refused as `too-many-connections`, with no
+  thread, and logged. Both limits are in the same file, and no flag moves
+  them. They limit what the comparer spends and do not share it out: whoever
+  can reach the address can hold every place, and others are refused
+  meanwhile. After a refusal decided from
   the request's head, it reads and throws away what the client still sends,
   bounded in bytes by `drain_bytes` and in time by `drain_seconds`, both there
-  too, so such a request can hold a thread for that time. It has **no TLS and no
+  too, so such a request can hold a thread for that time. A refused connection
+  is drained within the same two bounds, with no thread. It has **no TLS and no
   authentication**: the frame gives integrity, ordering and versioning, and
   securing the network it crosses is the deployment's. The sender segment of
   the path is addressing, never a credential. The sequence ledgers survive a

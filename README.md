@@ -373,13 +373,14 @@ those constants both ways.
 | comparer | `"kind": "baseline"` | `service.BASELINE` | nothing to compare against: the envelope is the objective now |
 | comparer | `"kind": "no-drift"` | `service.NO_DRIFT` | compared, and nothing moved |
 | comparer | `"kind": "drift"` | `service.DRIFT` | compared, and something moved; the line lists the layers that changed, which may be none when only the snapshot digest did |
-| comparer | `"event": "refused"` | `serve.EVENT_REFUSED` | a request refused, its layer and its control saying where and why |
+| comparer | `"event": "refused"` | `serve.EVENT_REFUSED` | a request refused, or a connection before its request was read, its layer and its control saying where and why |
 | comparer | `"layer": "frame"` | `serve.LAYER_FRAME` | refused by the frame decode, before the envelope was decoded |
 | comparer | `"layer": "envelope"` | `serve.LAYER_ENVELOPE` | refused by the envelope decode |
 | comparer | `"layer": "comparer"` | `serve.LAYER_COMPARER` | refused by the comparer itself |
 | comparer | `"control": "unknown-sender"` | `serve.UNKNOWN_SENDER` | the path names no sender the process was started with |
 | comparer | `"control": "length-required"` | `serve.LENGTH_REQUIRED` | the request states no length |
 | comparer | `"control": "body-too-large"` | `serve.BODY_TOO_LARGE` | the request states a length past a whole frame |
+| comparer | `"control": "too-many-connections"` | `serve.TOO_MANY_CONNECTIONS` | as many connections were being handled as the comparer handles at once, so this one was refused before its request was read |
 | comparer | `"control": "unknown-schema-version"` | `wire.UNKNOWN_SCHEMA_VERSION` | the envelope's schema version is not one this release reads |
 | comparer | `"control": "unknown-payload-kind"` | `wire.UNKNOWN_PAYLOAD_KIND` | the envelope's payload kind is not one this release reads |
 | comparer | `"control": "malformed-envelope"` | `wire.MALFORMED_ENVELOPE` | the envelope is not the shape its version states |

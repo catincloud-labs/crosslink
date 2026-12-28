@@ -4,7 +4,7 @@
 
 :mod:`crosslink.service` decides what a service *does* with two envelopes and
 holds no state; this module is the process around it. It binds an address,
-holds the standing objective, and answers one ``POST`` at a time. Nothing in
+holds the standing objective, and judges one ``POST`` at a time. Nothing in
 the library imports it: the package root stays YAML-only, and the frame codec
 this module needs arrives through the ``[service]`` extra (``pyproject.toml``
 says what that extra pins, and why).
@@ -75,6 +75,50 @@ from a head, for a method other than ``POST`` or a request it cannot parse;
 those are neither logged nor followed by a drain, and a client whose body
 arrives after one can lose the answer.
 
+## How long a connection is held, and how many are at once
+
+A connection has a thread of its own from when it is accepted, and three things
+limit what that costs.
+
+**A request is read whole within one deadline.** From when its thread takes the
+connection to the last byte of its body, a request has ``_Handler.timeout`` in
+all, and not at each wait: its first line, its headers and its body alike. One
+that is not whole by then is given up on. Its connection is closed with nothing
+answered and no line written, as a silent one's is.
+
+**What comes after the reading ends too, and by other means.** A request waits
+for the ones ahead of it, which are fewer than the limit below, and is then
+judged. How long that takes is set by the size of a frame, by the disk and by
+whatever reads this process's lines, never by the client. Each of the two
+writes of an answer, its head and its body, has ``_Handler.timeout``, and the
+drain above has bounds of its own.
+
+**A client that has left is not a fault.** One that resets its connection while
+its request is read, or that has gone when its answer is written, ends its
+thread there and prints nothing. Only an error of that connection's own is
+passed over so. Any other, such as a state file or a line that cannot be
+written, has the stdlib server print its traceback to stderr, unless it is a
+``TimeoutError``: the stdlib handler takes one raised anywhere in a request for
+the connection's own, and closes the connection with nothing printed.
+
+**At most** ``_Handler.max_connections`` **are handled at once.** One more is
+refused where it is accepted: ``too-many-connections``, logged like any other
+refusal and answered 503, before a byte of it is read and with no thread. It
+does not wait its turn. A connection gives its place back once it is closed,
+however it ended. A producer that is refused so has the 503 as its answer, and
+its next run is a fresh epoch.
+
+A refused client may still be sending its request, so its connection is
+half-closed and drained too, or a reset could cost it the answer. The accepting
+loop does that, and never waits for a client; the refusal's line takes its turn
+with the requests being judged. Each time the loop goes round, about twice a
+second when nothing else is happening, it throws away what has arrived and
+closes each connection that its client has closed or that has met
+``_Handler.drain_bytes`` or ``_Handler.drain_seconds``. At most
+``_Handler.max_connections`` are left draining, and one more closes the first of
+them. A client whose connection is closed before it has sent its request can
+lose the answer.
+
 ## The baseline is bytes, and it is on disk
 
 What the comparer holds as its standing objective is the envelope it last
@@ -113,8 +157,9 @@ checks. A request's frame is decoded against a copy of its sender's ledger,
 and the copy's move is kept in memory only once it is on disk, so a write
 that fails leaves memory and disk agreeing. A write that fails, of either
 file, raises out of the request: no line is written and nothing is answered,
-and the stdlib server prints the traceback to stderr and drops the
-connection, so the sender sees no answer. It is written before the
+and the stdlib server drops the connection, so the sender sees no answer,
+and prints the traceback to stderr, but for a ``TimeoutError``'s, as said
+above. The ledger is written before the
 baseline, so an envelope in the baseline always has its sequence in the
 ledger: a crash between the two writes leaves a consumed sequence whose
 envelope was never kept, and the sender's next frame is accepted. A ledger
@@ -160,6 +205,7 @@ Each is a later change, not an oversight.
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
 import re
@@ -168,12 +214,13 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Iterable, Mapping
+from collections import deque
+from collections.abc import Buffer, Callable, Iterable, Mapping
 from contextlib import suppress
 from dataclasses import asdict, dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import IO
+from typing import IO, Any
 
 from ration import frame as framing
 
@@ -196,6 +243,7 @@ __all__ = [
     "OBJECTIVE_HELD",
     "OBJECTIVE_NONE",
     "Outcome",
+    "TOO_MANY_CONNECTIONS",
     "UNKNOWN_SENDER",
     "ledger_path",
     "main",
@@ -209,13 +257,15 @@ LAYER_FRAME = "frame"
 LAYER_ENVELOPE = "envelope"
 LAYER_COMPARER = "comparer"
 
-# The controls this module adds to the closed sets it composes. All three are
-# the comparer's own: neither the frame nor the envelope is consulted for them.
+# The controls this module adds to the closed sets it composes. Each is the
+# comparer's own: neither the frame nor the envelope is consulted for it.
 # Each is decided before a byte of the body is read, but for `unknown-sender`
-# on a path that is one segment and names no configured sender.
+# on a path that is one segment and names no configured sender, and
+# `too-many-connections` before a byte of the request is.
 UNKNOWN_SENDER = "unknown-sender"
 LENGTH_REQUIRED = "length-required"
 BODY_TOO_LARGE = "body-too-large"
+TOO_MANY_CONNECTIONS = "too-many-connections"
 
 # The `event` of each line this module writes: a refusal, a verdict, and the
 # first line, which says what the process holds.
@@ -260,8 +310,8 @@ LEDGER_SUFFIX = ".ledger"
 # has a planted wrong fact in `tests/test_load_time_checks.py`.
 if len({LAYER_FRAME, LAYER_ENVELOPE, LAYER_COMPARER}) != 3:
     raise RuntimeError("serve: two layers are one string, so a line cannot say which layer refused")
-if len({UNKNOWN_SENDER, LENGTH_REQUIRED, BODY_TOO_LARGE} - framing.CONTROLS) != 3:
-    raise RuntimeError("serve: the comparer's own controls are not three strings apart from the frame's")
+if len({UNKNOWN_SENDER, LENGTH_REQUIRED, BODY_TOO_LARGE, TOO_MANY_CONNECTIONS} - framing.CONTROLS) != 4:
+    raise RuntimeError("serve: the comparer's own controls are not four strings apart from the frame's")
 if len({EVENT_REFUSED, EVENT_VERDICT, EVENT_LISTENING}) != 3:
     raise RuntimeError("serve: two events are one string, so a line cannot say what it records")
 if len({OBJECTIVE_HELD, OBJECTIVE_NONE}) != 2:
@@ -574,6 +624,71 @@ class Comparer:
         self._out.flush()
 
 
+class _ClientLeft(ConnectionError):
+    """The client reset its connection, or closed it before it was written to.
+
+    A type of its own because the same built-in errors can be the comparer's:
+    a ``BrokenPipeError`` is also what writing a line raises once nothing reads
+    this process's output.
+    """
+
+
+class _Receiver(io.RawIOBase):
+    """What ``http.server`` reads one request through, against one deadline.
+
+    It stands between the socket and the buffer that every read of the
+    request goes through, so the deadline holds whatever is being read. The
+    drain moves ``deadline`` to its own.
+    """
+
+    def __init__(self, connection: socket.socket, raw: io.RawIOBase, timeout: float) -> None:
+        super().__init__()
+        self._connection = connection
+        self._raw = raw
+        self._timeout = timeout
+        self.deadline = time.monotonic() + timeout
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer: Buffer, /) -> int | None:
+        wait = self.deadline - time.monotonic()
+        if wait <= 0:
+            raise TimeoutError("timed out")
+        self._connection.settimeout(wait)
+        try:
+            return self._raw.readinto(buffer)
+        except ConnectionError as error:
+            raise _ClientLeft from error
+        finally:
+            # An answer's writes have the whole timeout, not what is left.
+            self._connection.settimeout(self._timeout)
+
+    def close(self) -> None:
+        try:
+            self._raw.close()
+        finally:
+            super().close()
+
+
+class _Sender(io.BufferedIOBase):
+    """What every answer is written through, the stdlib handler's own refusals included."""
+
+    def __init__(self, connection: socket.socket) -> None:
+        super().__init__()
+        self._connection = connection
+
+    def writable(self) -> bool:
+        return True
+
+    def write(self, data: Buffer, /) -> int:
+        try:
+            self._connection.sendall(data)
+        except ConnectionError as error:
+            raise _ClientLeft from error
+        return memoryview(data).nbytes
+
+
 class _Handler(BaseHTTPRequestHandler):
     """The HTTP shell: read one ``POST``, hand its body to the comparer, answer JSON.
 
@@ -588,12 +703,19 @@ class _Handler(BaseHTTPRequestHandler):
     # version, and not a product name.
     server_version = "comparer/1"
     sys_version = ""
-    # A sender that stalls mid-request holds a thread for this long, not
-    # forever. It is how long the producer gives the whole answer,
-    # `POST_TIMEOUT_SECONDS` in `crosslink.produce`, and the two must match: a
-    # stall on the connection is then given up at both ends within that time.
+    # How long a whole request may take to arrive, counted from when its thread
+    # takes the connection, and how long each write of the answer may take. It
+    # is how long the producer gives the whole answer, `POST_TIMEOUT_SECONDS` in
+    # `crosslink.produce`, and the two must match: a stall on the connection is
+    # then given up at both ends within that time.
     # `tests/test_copies.py` holds the two equal (#56, ruling 8.2).
     timeout = 30
+    # How many connections are handled at once, each with a thread, and how many
+    # refused ones may be draining besides. A producer opens one a run and the
+    # comparer judges one at a time, so this is far more than its senders need.
+    # It is few enough to bound the worst case, every place held by a request
+    # whole but for its last byte, at about that many bodies of `MAX_BODY_BYTES`.
+    max_connections = 64
     # What bounds the drain after a refusal decided from the head (the module
     # docstring says when it ends). In bytes, the largest body a producer can
     # send: its frame is whole within the ceiling, so this bound never costs a
@@ -601,6 +723,16 @@ class _Handler(BaseHTTPRequestHandler):
     # that connects and sends nothing holds a thread already.
     drain_bytes: int = MAX_BODY_BYTES
     drain_seconds = 2.0
+
+    def setup(self) -> None:
+        super().setup()
+        self._receiver = _Receiver(self.connection, self.rfile.detach(), self.timeout)
+        self.rfile = io.BufferedReader(self._receiver)
+        self.wfile = _Sender(self.connection)
+
+    def handle(self) -> None:
+        with suppress(_ClientLeft):
+            super().handle()
 
     def do_POST(self) -> None:
         match = _PATH.fullmatch(self.path)
@@ -640,14 +772,13 @@ class _Handler(BaseHTTPRequestHandler):
     def _drain(self) -> None:
         """Half-close, then read and throw away what the client still sends, within both bounds."""
         left = self._announced()
-        deadline = time.monotonic() + self.drain_seconds
-        # An `OSError` here is the client's reset, or the deadline met by a read
-        # that got nothing. The answer is already sent, so either ends the drain,
-        # and neither is a fault for the stdlib server to print a traceback of.
+        self._receiver.deadline = time.monotonic() + self.drain_seconds
+        # An `OSError` here is the client's reset, or the deadline. The answer is
+        # already sent, so either ends the drain, and neither is a fault for the
+        # stdlib server to print a traceback of.
         with suppress(OSError):
             self.connection.shutdown(socket.SHUT_WR)
-            while left > 0 and (wait := deadline - time.monotonic()) > 0:
-                self.connection.settimeout(wait)
+            while left > 0:
                 thrown_away = len(self.rfile.read1(min(left, _DRAIN_CHUNK)))
                 left = left - thrown_away if thrown_away else 0
 
@@ -666,6 +797,101 @@ class _Handler(BaseHTTPRequestHandler):
         pass
 
 
+@dataclass
+class _Draining:
+    """A refused connection, half-closed, and what is left of the two bounds on its drain."""
+
+    connection: socket.socket
+    left: int
+    deadline: float
+
+    def ended(self) -> bool:
+        """Throw away what has arrived, without waiting; whether the drain is at an end."""
+        try:
+            while self.left > 0 and time.monotonic() < self.deadline:
+                thrown_away = len(self.connection.recv(min(self.left, _DRAIN_CHUNK)))
+                self.left = self.left - thrown_away if thrown_away else 0
+        except BlockingIOError:
+            return False
+        except OSError:
+            return True
+        return True
+
+
+class _Server(ThreadingHTTPServer):
+    """A thread to a connection, for at most ``max_connections`` of the handler's at once.
+
+    One more is refused in the loop that accepts connections, which never waits
+    for a client (the module docstring says how).
+    """
+
+    daemon_threads = True
+
+    def __init__(self, bind: tuple[str, int], handler: type[_Handler]) -> None:
+        # Before the bind, since a bind that fails calls `server_close`.
+        self._handler = handler
+        self._places = threading.BoundedSemaphore(handler.max_connections)
+        self._draining: deque[_Draining] = deque()
+        super().__init__(bind, handler)
+
+    def process_request(self, request: Any, client_address: Any) -> None:
+        if not self._places.acquire(blocking=False):
+            self._refuse(request)
+            return
+        started = False
+        try:
+            super().process_request(request, client_address)
+            started = True
+        finally:
+            # With no thread, nothing else would give the place back.
+            if not started:
+                self._places.release()
+
+    def process_request_thread(self, request: Any, client_address: Any) -> None:
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._places.release()
+
+    def _refuse(self, connection: socket.socket) -> None:
+        """Log and answer one connection past the limit, and leave it draining."""
+        most = self._handler.max_connections
+        outcome = self._handler.comparer.decline(
+            None, 503, TOO_MANY_CONNECTIONS, f"{most} connections are being handled, which is the most at once", 0
+        )
+        body = json.dumps(outcome.response, sort_keys=True).encode("utf-8")
+        head = (
+            f"HTTP/1.0 {outcome.status} Service Unavailable\r\n"
+            f"Content-Type: application/json\r\nContent-Length: {len(body)}\r\n\r\n"
+        )
+        # Nothing was sent on this connection before, so the kernel takes the
+        # whole answer at once. An `OSError` is a client that has left already,
+        # and the drain finds that out.
+        with suppress(OSError):
+            connection.setblocking(False)
+            connection.send(head.encode("ascii") + body)
+            connection.shutdown(socket.SHUT_WR)
+        if len(self._draining) == most:
+            self._draining.popleft().connection.close()
+        deadline = time.monotonic() + self._handler.drain_seconds
+        self._draining.append(_Draining(connection, self._handler.drain_bytes, deadline))
+
+    def service_actions(self) -> None:
+        """Called by the stdlib's loop each time it goes round: one turn for each drain."""
+        super().service_actions()
+        for _ in range(len(self._draining)):
+            draining = self._draining.popleft()
+            if draining.ended():
+                draining.connection.close()
+            else:
+                self._draining.append(draining)
+
+    def server_close(self) -> None:
+        super().server_close()
+        while self._draining:
+            self._draining.popleft().connection.close()
+
+
 def make_server(
     bind: tuple[str, int], comparer: Comparer, max_body: int = MAX_BODY_BYTES
 ) -> ThreadingHTTPServer:
@@ -676,9 +902,7 @@ def make_server(
 
     Handler.comparer = comparer
     Handler.max_body = max_body
-    server = ThreadingHTTPServer(bind, Handler)
-    server.daemon_threads = True
-    return server
+    return _Server(bind, Handler)
 
 
 def serve(
