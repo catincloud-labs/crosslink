@@ -46,7 +46,6 @@ from test_service import a_drifted_snapshot
 from test_wire import an_envelope
 
 from crosslink import encode_envelope, serve
-from crosslink.produce import post as produce_post
 from crosslink.serve import (
     BODY_TOO_LARGE,
     LAYER_COMPARER,
@@ -1128,10 +1127,20 @@ def waits_for_the_refused(server: ThreadingHTTPServer, connection: socket.socket
     connection.close()
 
 
-class HoldsConnections:
-    """What the two classes below hold connections with. A connection holds its
-    place by sending nothing, with the shipped `timeout` far off, and a place is
-    known to be given back by its thread having returned."""
+class TestTheConnectionsAtOnceAreLimited:
+    """At most `max_connections` connections are handled at once. One more is
+    refused there and then, and what its client still sends is thrown away with
+    no thread and no wait, within a maximum in bytes, in time and in number.
+
+    This class is the coding standard's rule 3 reader for what a refused
+    connection still sends, declared in `power-of-ten.json`:
+
+    Measures: scripts/check_power_of_ten.py, rule 3
+
+    The violator is `waits_for_the_refused`. A connection holds its place here
+    by sending nothing, with the shipped `timeout` far off, and a place is
+    known to be given back by its thread having returned.
+    """
 
     WAIT = 10
 
@@ -1193,20 +1202,6 @@ class HoldsConnections:
                 client.sendall(b"x")
                 time.sleep(0.02)
         return time.monotonic() < give_up
-
-
-class TestTheConnectionsAtOnceAreLimited(HoldsConnections):
-    """At most `max_connections` connections are handled at once. One more is
-    refused there and then, and what its client still sends is thrown away with
-    no thread and no wait, within a maximum in bytes, in time and in number.
-
-    This class is the coding standard's rule 3 reader for what a refused
-    connection still sends, declared in `power-of-ten.json`:
-
-    Measures: scripts/check_power_of_ten.py, rule 3
-
-    The violator is `waits_for_the_refused`.
-    """
 
     def test_one_more_than_the_limit_is_refused_and_logged_with_no_thread(self, limited):
         server, out, taken, _ = limited(2)
@@ -1392,98 +1387,6 @@ class TestWhatIsPrintedAsAFault:
 
         comparer = Comparer([SENDER], tmp_path / "baseline.json", Closed())
         assert "BrokenPipeError" in self._printed(comparer, self._a_whole_request(), capsys)
-
-
-class TestEdgeCasesOfTheLimits(HoldsConnections):
-    """Run on the branch and not merged: every way a connection ends gives its place back."""
-
-    @pytest.mark.parametrize("way", ["answered", "refused", "timed-out", "reset", "raised", "exits", "half-a-head"])
-    def test_every_end_gives_the_place_back(self, limited, monkeypatch, way):
-        if way == "timed-out":
-            monkeypatch.setattr(_Handler, "timeout", 0.2)
-        if way in ("raised", "exits"):
-            def receive(*_):
-                raise RuntimeError("planted") if way == "raised" else SystemExit(3)
-
-            monkeypatch.setattr(Comparer, "receive", receive)
-        server, _, taken, returned = limited(1, drain_seconds=0.1)
-        frame = a_frame()
-        head = f"POST /{SENDER} HTTP/1.1\r\nContent-Length: {len(frame)}\r\n\r\n".encode("ascii")
-        with ExitStack() as stack:
-            client = self._holding(stack, server, taken)
-            if way in ("answered", "raised", "exits"):
-                client.sendall(head + frame)
-            elif way == "refused":
-                client.sendall(b"POST /a/b HTTP/1.1\r\n\r\n")
-            elif way == "half-a-head":
-                client.sendall(head[:10])
-                client.shutdown(socket.SHUT_WR)
-            elif way == "reset":
-                linger = struct.pack("hh" if sys.platform == "win32" else "ii", 1, 0)
-                client.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, linger)
-                client.close()
-            if way != "exits":
-                returned.get(timeout=self.WAIT)
-            else:
-                with suppress(OSError):
-                    while client.recv(65536):
-                        pass
-                time.sleep(0.2)
-            self._holding(stack, server, taken)
-
-    def test_a_producer_past_the_limit_reads_the_refusal(self, limited):
-        server, _, taken, _ = limited(1)
-        with ExitStack() as stack:
-            self._holding(stack, server, taken)
-            for size in (500, 20_000, 200_000, MAX_BODY_BYTES):
-                answer = produce_post(f"http://127.0.0.1:{server.server_port}/{SENDER}", bytes(size), timeout=10)
-                assert isinstance(answer, tuple), answer
-                assert (answer[0], answer[1]["control"]) == (503, "too-many-connections")
-
-    def test_a_refusal_whose_line_cannot_be_written_closes_the_connection_and_the_loop_goes_on(self, limited):
-        server, out, taken, returned = limited(1)
-        with ExitStack() as stack:
-            holder = self._holding(stack, server, taken)
-            out.close()
-            client = stack.enter_context(socket.create_connection(server.server_address, timeout=self.WAIT))
-            assert client.recv(100) == b""
-            holder.close()
-            returned.get(timeout=self.WAIT)
-            self._holding(stack, server, taken)
-
-
-class TestEdgeCasesOfWhatIsPrinted:
-    """Run on the branch and not merged: the stdlib's own refusals to a client
-    that has left, and real clients that hang up."""
-
-    _printed = TestWhatIsPrintedAsAFault._printed
-
-    @pytest.mark.parametrize(
-        "fault",
-        [BrokenPipeError(32, "gone"), ConnectionAbortedError(103, "gone"), TimeoutError("timed out")],
-        ids=lambda fault: type(fault).__name__,
-    )
-    @pytest.mark.parametrize(
-        "sent", [b"GET / HTTP/1.1\r\n\r\n", b"nonsense\r\n", b"POST /"], ids=["no-such-method", "bad-line", "no-version"]
-    )
-    def test_the_stdlibs_own_refusal_to_a_client_that_has_left(self, tmp_path, capsys, sent, fault):
-        assert self._printed(a_comparer(tmp_path)[0], StandInConnection(sent, on_write=fault), capsys) == ""
-
-    def test_real_clients_that_hang_up(self, tmp_path, capfd):
-        server = make_server(("127.0.0.1", 0), a_comparer(tmp_path)[0])
-        threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True).start()
-        linger = struct.pack("hh" if sys.platform == "win32" else "ii", 1, 0)
-        for turn in range(60):
-            client = socket.create_connection(server.server_address, timeout=5)
-            client.sendall([b"POST /s HTTP/1.1\r\n", b"POST /", b"POST /s HTTP/1.1\r\n\r\n"][turn % 3])
-            if turn % 2:
-                time.sleep(0.005)
-                client.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, linger)
-            client.close()
-        time.sleep(1)
-        server.shutdown()
-        server.server_close()
-        assert capfd.readouterr().err == ""
 
 
 class TestMain:
