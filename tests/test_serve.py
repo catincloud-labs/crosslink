@@ -1035,7 +1035,8 @@ class TestTheWholeRequestHasOneDeadline:
 
     The violator is `ReadsWithAWaitEach`. The client sends a byte each 0.02
     seconds and stops only once it has been given up on, or after far longer
-    than the deadline, so which comes first is decided by order.
+    than the deadline, so which comes first is decided by order. The violator's
+    reading is the exception: its client must never pause for a whole timeout.
     """
 
     WAIT = 10
@@ -1332,7 +1333,8 @@ class StandInConnection(io.RawIOBase):
 
 class TestWhatIsPrintedAsAFault:
     """A client that has left is not a fault of the comparer's, so no traceback
-    is printed for it. A fault of the comparer's own still prints one."""
+    is printed for it. A fault of the comparer's own still prints one, unless it
+    is a `TimeoutError`, which `http.server` takes for the connection's."""
 
     def _printed(self, comparer: Comparer, connection: StandInConnection, capsys) -> str:
         """What standard error holds once the thread that handled ``connection`` is done with it."""

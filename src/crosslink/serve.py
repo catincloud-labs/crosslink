@@ -96,8 +96,10 @@ drain above has bounds of its own.
 **A client that has left is not a fault.** One that resets its connection while
 its request is read, or that has gone when its answer is written, ends its
 thread there and prints nothing. Only an error of that connection's own is
-passed over so: any other, such as a state file or a line that cannot be
-written, still has the stdlib server print its traceback to stderr.
+passed over so. Any other, such as a state file or a line that cannot be
+written, has the stdlib server print its traceback to stderr, unless it is a
+``TimeoutError``: the stdlib handler takes one raised anywhere in a request for
+the connection's own, and closes the connection with nothing printed.
 
 **At most** ``_Handler.max_connections`` **are handled at once.** One more is
 refused where it is accepted: ``too-many-connections``, logged like any other
@@ -108,13 +110,14 @@ its next run is a fresh epoch.
 
 A refused client may still be sending its request, so its connection is
 half-closed and drained too, or a reset could cost it the answer. The accepting
-loop does that, and never waits for a client, though a refusal's line waits its
-turn behind a request being judged. Each time the loop goes round, at least
-twice a second, it throws away what has arrived and closes each connection that
-its client has closed or that has met ``_Handler.drain_bytes`` or
-``_Handler.drain_seconds``. At most ``_Handler.max_connections`` are left
-draining, and one more closes the first of them. A client whose connection is
-closed before it has sent its request can lose the answer.
+loop does that, and never waits for a client; the refusal's line takes its turn
+with the requests being judged. Each time the loop goes round, about twice a
+second when nothing else is happening, it throws away what has arrived and
+closes each connection that its client has closed or that has met
+``_Handler.drain_bytes`` or ``_Handler.drain_seconds``. At most
+``_Handler.max_connections`` are left draining, and one more closes the first of
+them. A client whose connection is closed before it has sent its request can
+lose the answer.
 
 ## The baseline is bytes, and it is on disk
 
@@ -154,8 +157,9 @@ checks. A request's frame is decoded against a copy of its sender's ledger,
 and the copy's move is kept in memory only once it is on disk, so a write
 that fails leaves memory and disk agreeing. A write that fails, of either
 file, raises out of the request: no line is written and nothing is answered,
-and the stdlib server prints the traceback to stderr and drops the
-connection, so the sender sees no answer. It is written before the
+and the stdlib server drops the connection, so the sender sees no answer,
+and prints the traceback to stderr, but for a ``TimeoutError``'s, as said
+above. The ledger is written before the
 baseline, so an envelope in the baseline always has its sequence in the
 ledger: a crash between the two writes leaves a consumed sequence whose
 envelope was never kept, and the sender's next frame is accepted. A ledger
